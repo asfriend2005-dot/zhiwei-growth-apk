@@ -6,13 +6,13 @@
     "androidScheme": "https"
   },
   "android": {
-    "backgroundColor": "#F6F3EC",
+    "backgroundColor": "#080D0C",
     "allowMixedContent": true
   },
   "plugins": {
     "StatusBar": {
-      "style": "LIGHT",
-      "backgroundColor": "#1B4332"
+      "style": "DARK",
+      "backgroundColor": "#080D0C"
     }
   }
 }

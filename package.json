@@ -1,7 +1,7 @@
 {
   "name": "zhiwei-app",
-  "version": "1.0.0",
-  "description": "知微 · 离线优先多学段 AI 错题诊断与身心成长伴侣（Capacitor Android APK）",
+  "version": "3.2.0",
+  "description": "知微 V3.2 · 见微知著 K-12 离线优先星图错题诊断、自学破冰与护心成长系统",
   "private": true,
   "scripts": {
     "sync": "npx cap sync android"

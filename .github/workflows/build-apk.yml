@@ -1,4 +1,4 @@
-name: Build Android APK (知微)
+name: Build Android APK (知微 V3.2)
 
 on:
   push:
@@ -41,20 +41,25 @@ jobs:
           ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk zhiwei-v1.0.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk zhiwei-v3.2.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: zhiwei-apk
-          path: zhiwei-v1.0.apk
+          name: zhiwei-v3.2-apk
+          path: zhiwei-v3.2.apk
           retention-days: 30
 
       - name: Publish Direct APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0-latest
-          name: 知微 V1.0 安卓直装版
-          body: 点击下方 `zhiwei-v1.0.apk` 直接下载安装（离线优先，支持自配阿里云百炼 / 硅基流动 / 豆包 / DeepSeek / Gemini API Key）。
-          files: zhiwei-v1.0.apk
+          tag_name: v3.2-latest
+          name: 知微 V3.2 旗舰星图版（安卓直装 APK）
+          body: |
+            ### 知微 V3.2 旗舰星图终版 · 直接点击下方 `zhiwei-v3.2.apk` 下载安装
+            - **双旗舰空间皮肤**：玄玉星图态 ⇄ 晨曦宣纸态一键切换，60fps 活体先修星图 + 30 天蝴蝶效应推演滑块
+            - **核心破壁闭环**：X 光手写错步透视镜（只圈错行不漏答案）+ 动态函数画板 + 离线手写草稿板 + 3D 全息鎏金朱砂免疫典藏卡
+            - **全周期 14 项引擎**：离线 FSRS 考期倒推锁、自动语音报听写、毛玻璃图像遮罩背图、5 题二分摸底、无培训班新课自学破冰舱、作文 12→15 分逐句升格工坊、考场 5 分钟超时止损与考前定心呼吸舱、体育中考体测达标与选科 ROI 象限
+            - **家庭双模与防丢档**：4 位家长 PIN 锁、沟通避雷翻译官、给学校老师的 3 行精准请教条、一日一页 A4 纯净靶向笺、`ZW1:` 微信离线同步、三重防丢档与《学期破壁纪传》PDF
+          files: zhiwei-v3.2.apk
           make_latest: true
