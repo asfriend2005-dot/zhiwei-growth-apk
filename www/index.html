@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1B4332" />
+  <title>知微 · 家庭成长与AI错题诊断</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="topbar-row">
+      <div class="brand">
+        <span class="seal">微</span>
+        <div>
+          <span class="brand-name">知微</span>
+          <span class="brand-sub" id="brandSub">见微知著 · 护航成长</span>
+        </div>
+      </div>
+      <div class="top-controls">
+        <select id="studentSelect" class="top-select" aria-label="切换学生档案"></select>
+        <button type="button" id="roleToggle" class="role-pill">学生端</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main">
+    <!-- TAB 1: 今日节奏与身心守护 -->
+    <section id="tab-today" class="tab-panel active">
+      <div id="wellnessBanner" class="guard-banner guard-ok"></div>
+
+      <div class="card">
+        <div class="card-title-row">
+          <span class="card-title">🌿 今日身心节律守护</span>
+          <span class="badge badge-primary" id="sleepTargetBadge">建议睡眠 9h</span>
+        </div>
+        <div class="form-row-2">
+          <div>
+            <label class="field-label">今日运动（分钟）</label>
+            <input type="number" id="inSport" min="0" max="300" placeholder="如 45" />
+          </div>
+          <div>
+            <label class="field-label">昨晚睡眠（小时）</label>
+            <input type="number" id="inSleep" min="0" max="15" step="0.5" placeholder="如 9.0" />
+          </div>
+        </div>
+        <label class="field-label">今日状态自评</label>
+        <select id="inMood">
+          <option value="good">精力充沛 · 状态很好</option>
+          <option value="normal">平稳正常 · 按计划来</option>
+          <option value="tired">有点累 / 作业偏多 · 建议减量</option>
+        </select>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary btn-sm" id="btnSaveWellness">保存今日状态</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title-row">
+          <span class="card-title">🔁 今日待间隔复测错题</span>
+          <span class="badge badge-accent" id="dueCountBadge">0 题待复测</span>
+        </div>
+        <div id="dueReviewList"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title-row">
+          <span class="card-title">📋 今日学习任务</span>
+          <span class="badge badge-indigo" id="taskDoneBadge">0 / 0</span>
+        </div>
+        <div id="taskList"></div>
+        <div class="form-row-2" style="margin-top:8px">
+          <input type="text" id="newTaskTitle" placeholder="新增任务（如：二次函数变式 2 题）" />
+          <select id="newTaskSubject">
+            <option>数学</option><option>语文</option><option>英语</option>
+            <option>历史</option><option>道法</option><option>物理</option>
+            <option>化学</option><option>阅读/运动</option>
+          </select>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary btn-sm" id="btnAddTask">+ 添加今日任务</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: 智能错题本与 4 类归因 -->
+    <section id="tab-mistakes" class="tab-panel">
+      <div class="card">
+        <div class="card-title-row">
+          <span class="card-title">📷 录入新错题（拍照识题 / 手工离线）</span>
+          <span class="badge badge-gold">支持 AI 4类归因</span>
+        </div>
+        <div class="form-row-2">
+          <div>
+            <label class="field-label">科目</label>
+            <select id="mSubject">
+              <option>数学</option><option>英语</option><option>语文</option>
+              <option>历史</option><option>道法</option><option>物理</option><option>化学</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">错因归类（核心）</label>
+            <select id="mCause">
+              <option value="概念不清">概念不清</option>
+              <option value="审题遗漏">审题遗漏</option>
+              <option value="计算失误">计算失误</option>
+              <option value="模型思路缺口">模型思路缺口</option>
+            </select>
+          </div>
+        </div>
+        <label class="field-label">拍照 / 选择错题图片（自动压缩离线保存）</label>
+        <input type="file" id="mPhotoInput" accept="image/*" />
+        <img id="mPhotoPreview" class="mistake-img" style="display:none" alt="错题预览" />
+
+        <label class="field-label">题干 / 卡点描述（拍照后可点下方 AI 自动识别填入）</label>
+        <textarea id="mText" placeholder="可粘贴题目文字，或上传照片后点「AI 视觉识题与归因」自动填充..."></textarea>
+
+        <div class="form-row-2">
+          <div>
+            <label class="field-label">核心知识点标签</label>
+            <input type="text" id="mTopic" placeholder="如：二次函数区间最值" />
+          </div>
+          <div>
+            <label class="field-label">当前掌握度</label>
+            <select id="mLevel">
+              <option value="1">L1 刚接触</option>
+              <option value="2" selected>L2 常规题</option>
+              <option value="3">L3 变式熟练</option>
+              <option value="4">L4 原理深度</option>
+              <option value="5">L5 陌生迁移</option>
+            </select>
+          </div>
+        </div>
+        <label class="field-label">精讲要点 / 同类变式题（选填，AI 可自动生成）</label>
+        <textarea id="mAnalysis" placeholder="AI 诊断、关键步骤提示与变式巩固题..."></textarea>
+
+        <div class="btn-row">
+          <button type="button" class="btn btn-accent" id="btnAiAnalyzeMistake">✨ AI 视觉识题与归因</button>
+          <button type="button" class="btn btn-primary" id="btnSaveMistake">保存到错题本</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title-row">
+          <span class="card-title">📚 错题档案库</span>
+          <button type="button" class="btn btn-outline btn-sm" id="btnPrintSheet">🖨️ 导出 A4 巩固卷</button>
+        </div>
+        <div class="form-row-2" style="margin-bottom:8px">
+          <select id="filterSub"><option value="ALL">全部科目</option><option>数学</option><option>英语</option><option>语文</option><option>历史</option><option>道法</option><option>物理</option><option>化学</option></select>
+          <select id="filterCause"><option value="ALL">全部错因</option><option>概念不清</option><option>审题遗漏</option><option>计算失误</option><option>模型思路缺口</option></select>
+        </div>
+        <div style="font-size:12px;color:var(--ink-soft);margin-bottom:8px">
+          <label><input type="checkbox" id="chkHideAns" checked /> 导出 A4 卷时隐藏答案与解析（方便孩子空白重做）</label>
+        </div>
+        <div id="mistakeList"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: AI 私人教练 (4 大 Skill 模式) -->
+    <section id="tab-coach" class="tab-panel">
+      <div class="card">
+        <div class="card-title-row">
+          <span class="card-title">🧭 选择 AI 辅导 Skill 模式</span>
+          <span class="badge badge-primary" id="coachStageBadge">防抄答案</span>
+        </div>
+        <div class="skill-chips" id="skillChips">
+          <button type="button" class="skill-chip active" data-skill="socratic">
+            <b>1. 苏格拉底讲题</b>
+            <span>绝不直接给答案，一步步启发</span>
+          </button>
+          <button type="button" class="skill-chip" data-skill="variant">
+            <b>2. 错因归因 + 变式</b>
+            <span>4类归因 + 2道递增变式题</span>
+          </button>
+          <button type="button" class="skill-chip" data-skill="feynman">
+            <b>3. 费曼“小学弟”</b>
+            <span>让孩子讲给AI听，专揪跳步</span>
+          </button>
+          <button type="button" class="skill-chip" data-skill="writing">
+            <b>4. 作文 & 文科材料题</b>
+            <span>原句对照批注 / 得分点拆解</span>
+          </button>
+        </div>
+
+        <div class="chat-box" id="chatBox"></div>
+
+        <label class="field-label">可附带题目 / 作文照片（调用视觉引擎）</label>
+        <input type="file" id="chatPhotoInput" accept="image/*" />
+        <textarea id="chatInput" style="margin-top:8px" placeholder="把卡壳的题目、自己的思路，或作文片段发给知微教练..."></textarea>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" id="btnSendChat">发送给知微教练</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btnClearChat">新开对话</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: 学情档案与薄弱点图谱 -->
+    <section id="tab-stats" class="tab-panel">
+      <div class="kpi-grid">
+        <div class="kpi-box"><b id="statTotalM">0</b><span>累计错题</span></div>
+        <div class="kpi-box"><b id="statMastered">0</b><span>已消灭(L4+)</span></div>
+        <div class="kpi-box"><b id="statAvgRate">--</b><span>近次得分率</span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title-row">
+          <span class="card-title">🎯 4 类错因分布诊断</span>
+          <span class="badge badge-accent">定位核心漏洞</span>
+        </div>
+        <div id="causeBars"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title-row">
+          <span class="card-title">🗺️ 薄弱知识点 L1–L5 掌握图谱</span>
+          <span class="badge badge-indigo">按错题证据自动生成</span>
+        </div>
+        <div id="topicMap"></div>
+      </div>
+
+      <div class="card hide-in-g1">
+        <div class="card-title-row">
+          <span class="card-title">📊 考试成绩档案与改进验证</span>
+        </div>
+        <div class="form-row-2">
+          <input type="text" id="exTitle" placeholder="考试名（如：初一期中）" />
+          <select id="exSubject"><option>数学</option><option>英语</option><option>语文</option><option>历史</option><option>道法</option><option>物理</option><option>化学</option></select>
+        </div>
+        <div class="form-row-2" style="margin-top:8px">
+          <input type="number" id="exScore" placeholder="实得分（如 92）" />
+          <input type="number" id="exFull" placeholder="满分（如 100）" value="100" />
+        </div>
+        <input type="text" id="exNote" style="margin-top:8px" placeholder="主要失分点与下阶段改进措施..." />
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary btn-sm" id="btnAddExam">+ 记录本次考试</button>
+        </div>
+        <div id="examList" style="margin-top:10px"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: AI 接口配置、多档案与数据备份 -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="card">
+        <div class="card-title-row">
+          <span class="card-title">🔑 AI 接口配置（国内直连 · 单 Key 双引擎）</span>
+          <span class="badge badge-gold">仅存本机</span>
+        </div>
+        <div class="preset-grid" id="presetGrid">
+          <button type="button" class="preset-btn" data-preset="bailian">
+            <b>阿里云百炼（推荐）</b>
+            <span>国内极稳 · Qwen-VL + DeepSeek</span>
+          </button>
+          <button type="button" class="preset-btn" data-preset="siliconflow">
+            <b>硅基流动（新手易）</b>
+            <span>1个Key直调视觉+推理 · 有免费额</span>
+          </button>
+          <button type="button" class="preset-btn" data-preset="ark">
+            <b>火山方舟 · 豆包</b>
+            <span>字节节点极快 · Doubao Vision</span>
+          </button>
+          <button type="button" class="preset-btn" data-preset="deepseek">
+            <b>DeepSeek 官方</b>
+            <span>理科极强 · 可选配独立视觉Key</span>
+          </button>
+          <button type="button" class="preset-btn" data-preset="gemini">
+            <b>Gemini / 自定义 OpenAI</b>
+            <span>OpenAI 兼容端点自由配置</span>
+          </button>
+        </div>
+
+        <label class="field-label">API Base URL（OpenAI 兼容地址）</label>
+        <input type="text" id="cfgBaseUrl" placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1" />
+
+        <label class="field-label">API Key（仅保存在手机本地，绝不上传第三方）</label>
+        <input type="password" id="cfgApiKey" placeholder="sk-..." />
+
+        <div class="form-row-2">
+          <div>
+            <label class="field-label">推理辅导模型（讲题/作文）</label>
+            <input type="text" id="cfgTextModel" placeholder="deepseek-v3" />
+          </div>
+          <div>
+            <label class="field-label">视觉识题模型（拍照读图）</label>
+            <input type="text" id="cfgVisionModel" placeholder="qwen-vl-max" />
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" id="btnSaveApi">保存配置</button>
+          <button type="button" class="btn btn-accent" id="btnTestApi">测试连接</button>
+        </div>
+        <div id="apiTestStatus" style="margin-top:8px;font-size:12px;color:var(--ink-soft)"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title-row">
+          <span class="card-title">👨‍👩‍👧‍👦 多学生独立档案管理</span>
+        </div>
+        <div class="form-row-2">
+          <input type="text" id="newStuName" placeholder="学生昵称（如：弟弟 / 表哥）" />
+          <select id="newStuStage">
+            <option value="g1">小学低年级（启蒙护兴趣）</option>
+            <option value="j1">初中阶段（诊断提分衔接）</option>
+            <option value="s1">高中阶段（选科与高考冲刺）</option>
+          </select>
+        </div>
+        <input type="text" id="newStuGoal" style="margin-top:8px" placeholder="长期成长方向（如：保护阅读与运动习惯 / 冲刺目标高中）" />
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary btn-sm" id="btnAddStudent">+ 新建独立档案</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title-row">
+          <span class="card-title">💾 离线数据备份与恢复</span>
+        </div>
+        <p style="font-size:12px;color:var(--ink-soft);margin-bottom:8px">
+          全部错题、成绩与健康记录均存在本机离线存储中，换手机前请导出 JSON 备份。
+        </p>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary btn-sm" id="btnExportBackup">导出全库备份 (JSON)</button>
+          <label class="btn btn-outline btn-sm" style="margin:0">
+            导入恢复备份
+            <input type="file" id="inImportBackup" accept=".json,application/json" style="display:none" />
+          </label>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Printable A4 Sheet -->
+  <div id="printSheet" class="print-sheet"></div>
+
+  <!-- Bottom 5-Tab Bar -->
+  <nav class="bottom-nav">
+    <button type="button" class="nav-item active" data-tab="today"><span class="nav-ico">🌿</span>今日</button>
+    <button type="button" class="nav-item" data-tab="mistakes"><span class="nav-ico">📕</span>错题</button>
+    <button type="button" class="nav-item" data-tab="coach"><span class="nav-ico">🧭</span>AI教练</button>
+    <button type="button" class="nav-item" data-tab="stats"><span class="nav-ico">📊</span>学情</button>
+    <button type="button" class="nav-item" data-tab="settings"><span class="nav-ico">⚙️</span>设置</button>
+  </nav>
+
+  <div id="toast" class="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

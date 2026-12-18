@@ -1,0 +1,18 @@
+{
+  "appId": "com.zhiwei.growth",
+  "appName": "知微",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#F6F3EC",
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "StatusBar": {
+      "style": "LIGHT",
+      "backgroundColor": "#1B4332"
+    }
+  }
+}

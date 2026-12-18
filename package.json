@@ -1,0 +1,20 @@
+{
+  "name": "zhiwei-app",
+  "version": "1.0.0",
+  "description": "知微 · 离线优先多学段 AI 错题诊断与身心成长伴侣（Capacitor Android APK）",
+  "private": true,
+  "scripts": {
+    "sync": "npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/app": "^6.0.2",
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/filesystem": "^6.0.2",
+    "@capacitor/share": "^6.0.3",
+    "@capacitor/status-bar": "^6.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0"
+  }
+}
