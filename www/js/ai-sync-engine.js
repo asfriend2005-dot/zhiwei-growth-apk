@@ -25,22 +25,10 @@ window.ZW_AISYNC = (function () {
       visionModel: 'Qwen/Qwen2.5-VL-72B-Instruct'
     },
     ark: {
-      name: '火山方舟 · 豆包（视觉+推理）',
-      baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
-      textModel: 'deepseek-v3-250324',
-      visionModel: 'doubao-1-5-vision-pro-32k-250115'
-    },
-    deepseek: {
-      name: 'DeepSeek 官方（纯文本推理极强）',
-      baseUrl: 'https://api.deepseek.com/v1',
-      textModel: 'deepseek-chat',
-      visionModel: 'deepseek-chat'
-    },
-    gemini: {
-      name: 'Gemini / 自定义 OpenAI 兼容接口',
-      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-      textModel: 'gemini-2.5-flash',
-      visionModel: 'gemini-2.5-flash'
+      name: '火山方舟 · 豆包（Seed 2.1 多模态直连）',
+      baseUrl: 'https://ark.cn-beijing.volces.com/api/v3/responses',
+      textModel: 'doubao-seed-2-1-lite-260915',
+      visionModel: 'doubao-seed-2-1-lite-260915'
     }
   };
 
@@ -72,27 +60,76 @@ window.ZW_AISYNC = (function () {
     });
   }
 
-  // --- 2. 通用 OpenAI 兼容接口调用 ---
+  // --- 2. 通用双协议接口调用（自动兼容 OpenAI /chat/completions 与 火山方舟 /responses） ---
+  function extractResponsesText(data) {
+    if (data && typeof data.output_text === 'string' && data.output_text) return data.output_text;
+    if (data && Array.isArray(data.output)) {
+      const chunks = [];
+      data.output.forEach(item => {
+        if (item && item.type === 'message' && Array.isArray(item.content)) {
+          item.content.forEach(c => {
+            if (c && (c.type === 'output_text' || c.type === 'text') && c.text) {
+              chunks.push(c.text);
+            }
+          });
+        }
+      });
+      if (chunks.length) return chunks.join('\n');
+    }
+    return '';
+  }
+
+  function convertToResponsesInput(messages) {
+    return messages.map(m => {
+      const role = m.role === 'system' ? 'system' : (m.role === 'assistant' ? 'assistant' : 'user');
+      if (typeof m.content === 'string') {
+        return { role, content: [{ type: 'input_text', text: m.content }] };
+      }
+      if (Array.isArray(m.content)) {
+        const parts = m.content.map(p => {
+          if (p.type === 'image_url' && p.image_url && p.image_url.url) {
+            return { type: 'input_image', image_url: p.image_url.url };
+          }
+          return { type: 'input_text', text: p.text || '' };
+        });
+        return { role, content: parts };
+      }
+      return { role, content: [{ type: 'input_text', text: String(m.content || '') }] };
+    });
+  }
+
   async function callLLM(apiConfig, messages, useVision = false) {
     const key = (apiConfig.apiKey || '').trim();
     if (!key) {
-      throw new Error('尚未填入 AI API Key（可在「参谋与纸 → AI 双引擎配置」中填入，未填 Key 仍可完整使用离线星图与样板题）');
+      throw new Error('尚未填入 AI API Key（可在「家长参谋 → 国内直连 AI 配置」中填入）');
     }
     const base = (apiConfig.baseUrl || API_PRESETS.bailian.baseUrl).replace(/\/+$/, '');
     const model = useVision ? (apiConfig.visionModel || apiConfig.textModel) : apiConfig.textModel;
+    const isResponsesApi = base.endsWith('/responses') || (apiConfig.preset === 'ark' && base.includes('volces.com'));
+    const endpoint = isResponsesApi
+      ? (base.endsWith('/responses') ? base : `${base}/responses`)
+      : (base.endsWith('/chat/completions') ? base : `${base}/chat/completions`);
 
-    const resp = await fetch(`${base}/chat/completions`, {
+    const payload = isResponsesApi
+      ? {
+          model,
+          stream: false,
+          input: convertToResponsesInput(messages)
+        }
+      : {
+          model,
+          messages,
+          temperature: 0.35,
+          max_tokens: 1400
+        };
+
+    const resp = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${key}`
       },
-      body: JSON.stringify({
-        model,
-        messages,
-        temperature: 0.35,
-        max_tokens: 1400
-      })
+      body: JSON.stringify(payload)
     });
 
     if (!resp.ok) {
@@ -100,7 +137,9 @@ window.ZW_AISYNC = (function () {
       throw new Error(`接口响应异常 (${resp.status})：${errTxt.slice(0, 140) || '请检查 API Key 与模型名是否正确'}`);
     }
     const data = await resp.json();
-    const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+    const content = isResponsesApi
+      ? extractResponsesText(data)
+      : (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content);
     if (!content) throw new Error('模型未返回有效文本');
     return content;
   }

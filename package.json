@@ -1,6 +1,6 @@
 {
   "name": "zhiwei-app",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "description": "知微 V3.2 · 见微知著 K-12 离线优先星图错题诊断、自学破冰与护心成长系统",
   "private": true,
   "scripts": {

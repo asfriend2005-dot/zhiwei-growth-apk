@@ -367,7 +367,7 @@
     lastTabAnimated: '',
     subjectFilter: '全部',
     butterflyMode: 'heal',
-    butterflyDay: 22,
+    butterflyDay: 10,
     selectedStarNodeId: null,
     activeMistakeId: null,
     xraySplit: 58,
@@ -500,7 +500,60 @@
     `;
   }
 
-  // --- 4. 60fps 活体先修星图（4字短标签 + 圆角暗底衬托 + 零贴边零重叠） ---
+  // --- 4. 60fps 100% 真数据实时驱动先修星图（录题/破壁/FSRS衰减/真考金印/9科切换全实时联动） ---
+  function buildLiveStarNodeIds(stu) {
+    // 1) 若选定具体单科，展示该科完整先修链
+    if (ui.subjectFilter !== '全部') {
+      const subNodes = C.KNOWLEDGE_DAG.filter(n => n.subject === ui.subjectFilter);
+      if (subNodes.length) return subNodes.slice(0, 7).map(n => n.id);
+    }
+
+    // 2) 「全部」全景态：优先动态抽取孩子真实活跃错题节点 + 其上游先修节点 + 下游后继节点 + 已免疫金印节点！
+    const dynamicSet = [];
+    const pushUnique = (id) => {
+      if (id && C.NODE_MAP.has(id) && !dynamicSet.includes(id) && dynamicSet.length < 7) {
+        dynamicSet.push(id);
+      }
+    };
+
+    // (a) 孩子当前待破壁/复发错题 & 上游先修根基 + 下游被阻断章节
+    (stu.mistakes || []).filter(m => m.status !== 'IMMUNIZED').forEach(m => {
+      if (m.nodeId) {
+        const node = C.NODE_MAP.get(m.nodeId);
+        if (node && node.prereq) pushUnique(node.prereq);
+        pushUnique(m.nodeId);
+        const child = C.KNOWLEDGE_DAG.find(x => x.prereq === m.nodeId);
+        if (child) pushUnique(child.id);
+      }
+    });
+
+    // (b) 成绩偏低预警学科的核心节点自动浮上星图
+    const exams = stu.exams || [];
+    if (exams.length >= 2) {
+      const avg = exams.reduce((s, e) => s + (e.score / Math.max(1, e.full)) * 100, 0) / exams.length;
+      exams.forEach(e => {
+        if (avg - (e.score / Math.max(1, e.full)) * 100 >= 8) {
+          const weakNode = C.KNOWLEDGE_DAG.find(n => n.subject === e.subject && n.stage === stu.stage)
+            || C.KNOWLEDGE_DAG.find(n => n.subject === e.subject);
+          if (weakNode) pushUnique(weakNode.id);
+        }
+      });
+    }
+
+    // (c) 已盖真考金印或已过变式的节点
+    (stu.mistakes || []).filter(m => m.status === 'IMMUNIZED').forEach(m => pushUnique(m.nodeId));
+
+    // (d) 补齐本学段主干星位至饱满星系
+    const fallbackByStage = {
+      elem_low: ['em_num20', 'em_muldiv', 'ec_read1', 'ee_phonics'],
+      elem_high: ['em_frac', 'em_ratio', 'em_area', 'ec_read2', 'ee_sent'],
+      junior: ['em_frac', 'jm_alg', 'jm_eq2', 'jm_fn2', 'sm_fn_prop', 'jh_mat', 'je_clause'],
+      senior: ['jm_fn2', 'sm_fn_prop', 'sm_exp_log', 'sm_deriv', 'sp_newton', 'se_read_wr', 'sc_redox']
+    };
+    (fallbackByStage[stu.stage] || fallbackByStage.junior).forEach(pushUnique);
+    return dynamicSet;
+  }
+
   function mountConstellationCanvas(stu) {
     if (ui.starAnimFrame) cancelAnimationFrame(ui.starAnimFrame);
     const cv = document.getElementById('liveStarCanvas');
@@ -511,21 +564,9 @@
     cv.height = cv.clientHeight * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    let starIds = ['em_frac', 'jm_alg', 'jm_eq2', 'jm_fn2', 'sm_fn_prop', 'jh_mat', 'je_clause'];
-    if (stu.stage === 'elem_low') {
-      starIds = ['em_num20', 'em_muldiv', 'ec_read1', 'ee_phonics'];
-    } else if (stu.stage === 'senior') {
-      starIds = ['jm_fn2', 'sm_fn_prop', 'sm_exp_log', 'sm_deriv', 'sp_newton', 'se_read_wr'];
-    }
-    // If user selected a specific subject filter, show that subject's DAG chain!
-    if (ui.subjectFilter !== '全部') {
-      const subNodes = C.KNOWLEDGE_DAG.filter(n => n.subject === ui.subjectFilter);
-      if (subNodes.length >= 2) {
-        starIds = subNodes.slice(0, 6).map(n => n.id);
-      }
-    }
+    const starIds = buildLiveStarNodeIds(stu);
+    const today = E.todayStr(0);
 
-    // Staggered zig-zag coordinates with generous >=16% horizontal margin so 4-char labels NEVER clip or collide
     const layout7 = [
       { rx: 0.16, ry: 0.50 },
       { rx: 0.33, ry: 0.24 },
@@ -568,13 +609,21 @@
       ctx.clearRect(0, 0, W, H);
 
       const sim = E.simulateButterfly(stu, ui.butterflyMode, ui.butterflyDay);
-      const activeDirect = new Set((stu.mistakes || []).filter(m => m.status !== 'IMMUNIZED').map(m => m.nodeId));
+      const mistakesByNode = {};
+      (stu.mistakes || []).forEach(m => {
+        if (m.nodeId) {
+          if (!mistakesByNode[m.nodeId]) mistakesByNode[m.nodeId] = [];
+          mistakesByNode[m.nodeId].push(m);
+        }
+      });
 
       edges.forEach(([i, j], eIdx) => {
         const a = stars[i], b = stars[j];
         const x1 = a.rx * W, y1 = a.ry * H;
         const x2 = b.rx * W, y2 = b.ry * H;
-        const broken = ui.butterflyMode === 'drift' && sim.infectedNodes.has(b.id);
+        const bMistakes = mistakesByNode[b.id] || [];
+        const hasOpenFlaw = bMistakes.some(m => m.status === 'NEW' || m.status === 'GUIDED');
+        const broken = (ui.butterflyMode === 'drift' && sim.infectedNodes.has(b.id)) || (hasOpenFlaw && ui.butterflyDay < 5);
 
         ctx.save();
         ctx.beginPath();
@@ -584,7 +633,7 @@
         ctx.quadraticCurveTo(cx, cy, x2, y2);
         ctx.lineWidth = 1.7;
         if (broken) ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = broken ? 'rgba(244, 63, 94, 0.6)' : 'rgba(16, 185, 129, 0.38)';
+        ctx.strokeStyle = broken ? 'rgba(244, 63, 94, 0.62)' : 'rgba(16, 185, 129, 0.40)';
         ctx.stroke();
         ctx.restore();
 
@@ -599,32 +648,54 @@
 
       stars.forEach(s => {
         const x = s.rx * W, y = s.ry * H;
-        const isSeed = activeDirect.has(s.id);
+        const mList = mistakesByNode[s.id] || [];
+        const hasRelapse = mList.some(m => m.status !== 'IMMUNIZED' && m.status !== 'FSRS_ACTIVE' && (m.relapseCount || 0) >= 1);
+        const hasOpen = mList.some(m => m.status === 'NEW' || m.status === 'GUIDED');
+        const hasFSRSLow = mList.some(m => m.status === 'FSRS_ACTIVE' && E.computeRetrievability(m, today, stu.freezeDays) < 0.85);
+        const isGoldImmune = mList.length > 0 && mList.every(m => m.status === 'IMMUNIZED');
         const isInfected = ui.butterflyMode === 'drift' && sim.infectedNodes.has(s.id);
+
+        // Real-time 4-color data state!
         let col = '#10B981';
         let glow = 'rgba(16,185,129,0.32)';
-        if (isInfected) {
-          col = '#F43F5E';
-          glow = 'rgba(244,63,94,0.52)';
-        } else if (isSeed && ui.butterflyDay < 8) {
-          col = '#F59E0B';
-          glow = 'rgba(245,158,11,0.52)';
-        } else if (isSeed && ui.butterflyMode === 'heal') {
-          col = '#34D399';
-          glow = 'rgba(52,211,153,0.46)';
+        let pulsing = false;
+
+        if (isInfected || (hasRelapse && ui.butterflyMode !== 'heal')) {
+          col = '#F43F5E'; // 朱砂红：复发或拖延连锁断链
+          glow = 'rgba(244,63,94,0.55)';
+          pulsing = true;
+        } else if (hasOpen || hasFSRSLow) {
+          // 若在「及时焊死」推演且天数 >= 12，预演它被修好变绿的效果；日常默认实时闪烁琥珀黄提醒待破壁！
+          if (ui.butterflyMode === 'heal' && ui.butterflyDay >= 26) {
+            col = '#34D399';
+            glow = 'rgba(52,211,153,0.46)';
+          } else {
+            col = '#F59E0B'; // 琥珀呼吸星：真实待破壁微瑕 / FSRS 濒忘提醒
+            glow = 'rgba(245,158,11,0.56)';
+            pulsing = true;
+          }
         }
 
-        const pulse = (isSeed || isInfected) ? (1 + Math.sin(tick * 2.3) * 0.2) : 1;
-        const grad = ctx.createRadialGradient(x, y, 1, x, y, 18 * pulse);
+        const pulse = pulsing ? (1 + Math.sin(tick * 2.6) * 0.24) : 1;
+        const grad = ctx.createRadialGradient(x, y, 1, x, y, 19 * pulse);
         grad.addColorStop(0, glow);
         grad.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(x, y, 18 * pulse, 0, Math.PI * 2);
+        ctx.arc(x, y, 19 * pulse, 0, Math.PI * 2);
         ctx.fill();
 
+        // Gold outer halo ring for真考金印永久免疫节点!
+        if (isGoldImmune) {
+          ctx.beginPath();
+          ctx.arc(x, y, 10.5, 0, Math.PI * 2);
+          ctx.strokeStyle = '#FBBF24';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
+
         ctx.beginPath();
-        ctx.arc(x, y, isSeed ? 6.8 : 5.5, 0, Math.PI * 2);
+        ctx.arc(x, y, pulsing ? 6.8 : 5.6, 0, Math.PI * 2);
         ctx.fillStyle = col;
         ctx.fill();
 
@@ -633,12 +704,11 @@
         ctx.fillStyle = '#FFFFFF';
         ctx.fill();
 
-        // Crisp 4-char pill label with dark translucent backdrop
         ctx.font = '600 10.5px "PingFang SC", "Microsoft YaHei", sans-serif';
         const tw = ctx.measureText(s.label).width;
         const pw = tw + 10;
         const py = y + 10;
-        ctx.fillStyle = 'rgba(8, 14, 13, 0.76)';
+        ctx.fillStyle = 'rgba(8, 14, 13, 0.78)';
         ctx.beginPath();
         if (ctx.roundRect) {
           ctx.roundRect(x - pw / 2, py, pw, 16, 6);
@@ -648,7 +718,7 @@
         ctx.fill();
 
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#EAF3EF';
+        ctx.fillStyle = pulsing ? '#FDE68A' : '#EAF3EF';
         ctx.fillText(s.label, x, py + 11.5);
       });
 
@@ -669,9 +739,11 @@
         const linkedMistake = (stu.mistakes || []).find(m => m.nodeId === hit.id);
         if (linkedMistake) {
           ui.activeMistakeId = linkedMistake.id;
-          showToast(`已锁定「${hit.name}」病灶，可点下方破壁进入`);
+          ui.tab = 'xray';
+          showToast(`已直达「${hit.name}」X光破壁舱`);
+          renderView(true);
         } else {
-          showToast(`「${hit.subject} · ${hit.name}」先修状态稳固`);
+          showToast(`「${hit.subject} · ${hit.name}」先修稳固`);
         }
       }
     };
@@ -941,6 +1013,10 @@
           </div>
 
           <canvas id="liveStarCanvas" style="width:100%; height:158px; display:block; cursor:pointer;"></canvas>
+          <div style="font-size:10.5px; color:#9EB2AA; display:flex; justify-content:space-between; padding-top:3px;">
+            <span>🟠琥珀:待破壁  🔴朱砂:断链  🟢翡翠:已通  🟡金环:真考免疫</span>
+            <span>点星直达</span>
+          </div>
 
           <div class="row-between" style="margin-top:8px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.1); gap:6px;">
             <div class="row-start" style="gap:5px; flex-shrink:0;">
