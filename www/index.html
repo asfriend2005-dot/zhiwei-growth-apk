@@ -1,124 +1,47 @@
 <!DOCTYPE html>
-<html lang="zh-Hans">
+<html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
-  <meta name="theme-color" content="#080D0C" id="metaThemeColor" />
-  <title>知微 · 见微知著 K-12 星图错题与护心成长系统</title>
-  <link rel="stylesheet" href="styles.css" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>知微 · 护心查漏补缺与升学成长</title>
+  <link rel="stylesheet" href="./styles.css" />
 </head>
-<body class="theme-obsidian">
-  <div id="appShell">
-    <div class="top-aura"></div>
-    <canvas id="burstCanvas"></canvas>
-
-    <!-- Spatial Top Header (Strictly single-line, zero wrapping at 320px+) -->
-    <header class="zw-topbar">
-      <div class="brand-cluster">
-        <div class="brand-seal zw-serif">微</div>
-        <div class="flex-1-min">
-          <div class="brand-title" id="topBrandTitle">知微星图</div>
-          <div class="brand-sub" id="topBrandSub">见微知著 · 护心提分</div>
-        </div>
+<body>
+  <!-- 顶部孩子切换与双端物理隔离栏 -->
+  <header id="app-topbar" class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <span class="brand-logo">微</span>
+        <button id="btn-child-switcher" type="button" class="child-switch-btn">
+          <span id="lbl-active-child" class="child-switch-label">登记档案</span>
+          <span>▾</span>
+        </button>
       </div>
-      <div class="top-actions">
-        <select id="studentSwitcher" class="pill-select" aria-label="切换学生档案"></select>
-        <button type="button" id="guideBtn" class="pill-btn" title="学生与家长使用指南">指南</button>
-        <button type="button" id="themeBtn" class="pill-btn" title="切换玄玉星图 / 晨曦宣纸">宣纸</button>
-      </div>
-    </header>
-
-    <!-- Dynamic Single-Scroll Viewport -->
-    <main id="viewScroll"></main>
-
-    <!-- Floating Liquid-Glass Dock -->
-    <nav class="zw-dock" aria-label="主导航">
-      <button type="button" class="dock-item active" data-tab="star">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"/></svg>
-        <span>星图书桌</span>
-      </button>
-      <button type="button" class="dock-item" data-tab="xray">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 3v18M7 9l3 3-3 3"/></svg>
-        <span>X光破壁</span>
-      </button>
-      <button type="button" class="dock-item" data-tab="lab">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>
-        <span>声波工坊</span>
-      </button>
-      <button type="button" class="dock-item" data-tab="advisor">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-        <span>家长参谋</span>
-      </button>
-    </nav>
-
-    <!-- Fullscreen Offline Handwritten Scratchpad Modal -->
-    <div id="scratchModal" class="zw-modal">
-      <div class="row-between" style="margin-bottom:10px; color:#F1F6F4;">
-        <div class="flex-1-min">
-          <div class="h-sub">离线纸感手写演算草稿板</div>
-          <div style="font-size:11px; color:#9EB2AA;">写下关键推导步骤即可通关盖印</div>
-        </div>
-        <div class="row-start">
-          <button type="button" class="btn btn-sm btn-ghost" id="btnClearScratch" style="color:#F1F6F4;">清空</button>
-          <button type="button" class="btn btn-sm btn-ghost" id="btnCloseScratch" style="color:#F1F6F4;">关闭</button>
-        </div>
-      </div>
-      <div style="flex:1; background:#FAF8F2; border-radius:18px; overflow:hidden; position:relative;" class="dot-grid-box">
-        <canvas id="scratchCanvas" style="width:100%; height:100%; display:block; touch-action:none;"></canvas>
-      </div>
-      <div style="margin-top:12px;">
-        <button type="button" class="btn btn-jade btn-block" id="btnSubmitScratch">完成演算 · 提交并盖破壁印</button>
+      <div class="topbar-right">
+        <button id="btn-role-toggle" type="button" class="role-pill">家长端 🔒</button>
+        <button id="btn-theme-toggle" type="button" class="icon-btn" aria-label="切换主题">夜间</button>
       </div>
     </div>
+  </header>
 
-    <!-- Built-in Dual-Role Usage Guide Modal (学生 & 家长分别怎么用) -->
-    <div id="guideModal" class="zw-modal">
-      <div class="row-between" style="margin-bottom:12px; color:#F1F6F4;">
-        <div class="h-title">知微 · 学生与家长极简使用手册</div>
-        <button type="button" class="btn btn-sm btn-ghost" id="btnCloseGuide" style="color:#F1F6F4;">知道了</button>
-      </div>
-      <div style="flex:1; overflow-y:auto; color:#E8F0ED;" class="stack-sm">
-        <div class="l-card" style="background:rgba(16,185,129,0.14); border-color:rgba(52,211,153,0.4);">
-          <div class="h-sub" style="color:#34D399;">一、学生每天怎么用？（只用前 3 个底部栏）</div>
-          <div class="stack-xs" style="margin-top:8px; font-size:12.5px; line-height:1.6;">
-            <div><strong>1. 放学开【星图书桌】：</strong>只看「今晚三步清障单」（预计 15~32 分钟）；哪天学校作业太多太晚，直接点<strong>【作业多熔断】</strong>缩减为 12 分钟早睡档。</div>
-            <div><strong>2. 点进【X光破壁】攻克错题：</strong>拉动激光线看自己上次哪一行想歪 → 看 L1/L2/L3 提示 → <strong>拿草稿纸真动笔算完变式题</strong>（拍草稿或用屏幕草稿板）→ 盖下 3D 朱砂破壁印！</div>
-            <div><strong>3. 睡前/周末用【声波工坊】：</strong>点<strong>【开始报默】</strong>自动读两遍报听写；点遮罩块背生物物理图；周末用「自学破冰」预习新课、用「作文工坊」改二稿。</div>
-          </div>
-        </div>
+  <!-- 核心视图容器 -->
+  <main id="app-main" class="app-main"></main>
 
-        <div class="l-card" style="background:rgba(245,158,11,0.13); border-color:rgba(245,158,11,0.4);">
-          <div class="h-sub" style="color:#FBBF24;">二、家长怎么用？（专享右下角【家长参谋】）</div>
-          <div class="stack-xs" style="margin-top:8px; font-size:12.5px; line-height:1.6;">
-            <div><strong>1. 首次装机（1分钟）：</strong>点右下角【家长参谋】输入默认 PIN 码 <strong>0000</strong> → 滑到底部填入国内百炼/硅基/豆包 API Key 点【测试连通】。</div>
-            <div><strong>2. 平日不给孩子手机怎么用？</strong>早上趁孩子上学，家长点<strong>【白昼代拍录卷】</strong>拍下批改完的作业，再点<strong>【一页靶向笺】</strong>打印 1 张去手写 A4 纸放孩子书桌！</div>
-            <div><strong>3. 周末与考后（3分钟）：</strong>在参谋舱录入最新各科考试分数、点<strong>【真考拿分核销】</strong>升级鎏金印，查看全 9 科均衡水位与「沟通避雷话术」，上锁后再把平板交还孩子。</div>
-          </div>
-        </div>
+  <!-- 底部四栏导航（学生端4栏 / 家长端4栏随角色自动切换） -->
+  <nav id="app-bottom-nav" class="bottom-nav"></nav>
 
-        <div class="l-card" style="background:rgba(255,255,255,0.06);">
-          <div class="h-sub">三、同机共用 vs 两台手机分开怎么选？</div>
-          <div style="margin-top:6px; font-size:12px; line-height:1.6; color:#B6C7C0;">
-            • <strong>家里共用一台学习平板/手机：</strong>孩子平时直接用前 3 栏；家长看简报或改设置时输 PIN 解锁第 4 栏，看完点【上锁】即可。<br/>
-            • <strong>孩子和家长各有一台手机：</strong>两台手机都装本 APK，孩子周五晚点【复制 ZW1 同步码】发微信给爸妈，爸妈手机粘贴点【1秒合并】，无需任何云账号即可同步全部进度！
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Toast Notification -->
-    <div id="zwToast" style="position:absolute; top:60px; left:50%; transform:translateX(-50%); z-index:80; background:rgba(16,185,129,0.96); color:#fff; padding:8px 16px; border-radius:999px; font-size:12px; font-weight:700; box-shadow:0 8px 24px rgba(0,0,0,0.35); display:none; max-width:90%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
+  <!-- 通用底部抽屉弹窗（零原生 alert/prompt 依赖） -->
+  <div id="modal-mask" class="modal-mask" role="dialog" aria-modal="true">
+    <div id="modal-sheet" class="modal-sheet"></div>
   </div>
 
-  <!-- Dedicated Print Mount for Museum-Grade A4 Clean Target Sheet -->
-  <div id="printMount"></div>
+  <!-- 顶部轻提示 -->
+  <div id="toast-box" class="toast-box"></div>
 
-  <!-- Modular Offline Engines -->
-  <script src="js/curriculum-dag.js"></script>
-  <script src="js/radar-engine.js"></script>
-  <script src="js/fsrs-mistake-engine.js"></script>
-  <script src="js/ai-sync-engine.js"></script>
-  <script src="js/pillars-vault.js"></script>
-  <script src="js/app-v3.js"></script>
+  <!-- 核心数据与引擎脚本 -->
+  <script src="./js/v4-curriculum.js"></script>
+  <script src="./js/v4-db.js"></script>
+  <script src="./js/v4-ai-tts.js"></script>
+  <script src="./js/v4-app.js"></script>
 </body>
 </html>

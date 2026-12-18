@@ -1,0 +1,459 @@
+/* ==========================================================================
+   知微 V4.0 · 国内三大直连 AI 引擎客户端 & 原生安卓语音听写引擎 (www/js/v4-ai-tts.js)
+   1) 仅保留国内免翻墙直连三平台：
+      - 火山方舟 · 豆包 (原生兼容 /api/v3/responses 与 /api/v3/chat/completions)
+      - 阿里云百炼 (DashScope OpenAI 兼容)
+      - 硅基流动 SiliconFlow (OpenAI 兼容)
+   2) 四大扎实教学能力：
+      - 拍错题结构化诊断（提取无手写痕迹干净题干 + 揪出原解错步 + 溯源前置概念 + 出1道验算过的同类变式题）
+      - 单题内嵌多轮启发追问（苏格拉底引导，连续卡壳自动降维讲透前置概念）
+      - 同类变式题批改验收（支持拍草稿纸或输入答案步骤，严防眼高手低假掌握）
+      - AI 专项辅导室多轮对话（难题启发讲题 / 语英作文评分对照升格 / 新课预习超前自学导学 / 文科材料踩分与费曼抽查）
+   3) 三通道语音报听写（Android 原生 TextToSpeech + 国内词典真人发音保底 + 桌面 Web Speech）
+   ========================================================================== */
+window.ZW4_AI = (function () {
+  'use strict';
+
+  const PRESETS = {
+    ark: {
+      name: '火山方舟 · 豆包（多模态直连）',
+      baseUrl: 'https://ark.cn-beijing.volces.com/api/v3/responses',
+      textModel: 'doubao-seed-2-1-lite-260915',
+      visionModel: 'doubao-seed-2-1-lite-260915'
+    },
+    bailian: {
+      name: '阿里云百炼（千问VL + DeepSeek）',
+      baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      textModel: 'deepseek-v3',
+      visionModel: 'qwen-vl-max'
+    },
+    siliconflow: {
+      name: '硅基流动 SiliconFlow（国内直连）',
+      baseUrl: 'https://api.siliconflow.cn/v1',
+      textModel: 'deepseek-ai/DeepSeek-V3',
+      visionModel: 'Qwen/Qwen2.5-VL-72B-Instruct'
+    }
+  };
+
+  // --- 1. 离线图片压缩（省空间、提速上传） ---
+  function compressImage(file, maxW = 1120, quality = 0.8) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('读取照片失败'));
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('图片格式不支持'));
+        img.onload = () => {
+          let w = img.width;
+          let h = img.height;
+          if (w > maxW) {
+            h = Math.round((h * maxW) / w);
+            w = maxW;
+          }
+          const cv = document.createElement('canvas');
+          cv.width = w;
+          cv.height = h;
+          cv.getContext('2d').drawImage(img, 0, 0, w, h);
+          resolve(cv.toDataURL('image/jpeg', quality));
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // --- 2. 兼容 /responses (豆包新版) 与 /chat/completions (百炼/硅基) 的统一请求器 ---
+  function toResponsesInput(messages) {
+    return messages.map(m => {
+      const role = m.role === 'system' ? 'system' : (m.role === 'assistant' ? 'assistant' : 'user');
+      if (typeof m.content === 'string') {
+        return { role, content: [{ type: 'input_text', text: m.content }] };
+      }
+      if (Array.isArray(m.content)) {
+        return {
+          role,
+          content: m.content.map(part => {
+            if (part.type === 'image_url' && part.image_url && part.image_url.url) {
+              return { type: 'input_image', image_url: part.image_url.url };
+            }
+            return { type: 'input_text', text: part.text || '' };
+          })
+        };
+      }
+      return { role, content: [{ type: 'input_text', text: String(m.content || '') }] };
+    });
+  }
+
+  function parseResponsesOutput(data) {
+    if (data && typeof data.output_text === 'string' && data.output_text.trim()) {
+      return data.output_text.trim();
+    }
+    if (data && Array.isArray(data.output)) {
+      const parts = [];
+      data.output.forEach(item => {
+        if (item && item.type === 'message' && Array.isArray(item.content)) {
+          item.content.forEach(c => {
+            if (c && (c.type === 'output_text' || c.type === 'text') && c.text) {
+              parts.push(c.text);
+            }
+          });
+        }
+      });
+      if (parts.length) return parts.join('\n').trim();
+    }
+    return '';
+  }
+
+  async function requestAI(apiCfg, messages, useVision = false) {
+    const key = (apiCfg && apiCfg.apiKey || '').trim();
+    if (!key) {
+      throw new Error('请先切到「家长端 → 档案与设置」填入 AI API Key（支持豆包 / 阿里云百炼 / 硅基流动）');
+    }
+    const base = (apiCfg.baseUrl || PRESETS.ark.baseUrl).trim().replace(/\/+$/, '');
+    const model = (useVision ? (apiCfg.visionModel || apiCfg.textModel) : apiCfg.textModel).trim();
+    const useResponses = base.endsWith('/responses') || (apiCfg.preset === 'ark' && base.includes('volces.com') && !base.endsWith('/chat/completions'));
+
+    const url = useResponses
+      ? (base.endsWith('/responses') ? base : `${base}/responses`)
+      : (base.endsWith('/chat/completions') ? base : `${base}/chat/completions`);
+
+    const bodyObj = useResponses
+      ? { model, stream: false, input: toResponsesInput(messages) }
+      : { model, messages, temperature: 0.35, max_tokens: 1800 };
+
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${key}`
+      },
+      body: JSON.stringify(bodyObj)
+    });
+
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => '');
+      throw new Error(`AI 请求失败 (${resp.status})：${errText.slice(0, 160) || '请核对 API Key、接口地址和模型名称'}`);
+    }
+
+    const data = await resp.json();
+    const text = useResponses
+      ? parseResponsesOutput(data)
+      : (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || '').trim();
+
+    if (!text) throw new Error('AI 未返回有效内容，请检查模型配置');
+    return text;
+  }
+
+  function extractJSON(rawText) {
+    const cleaned = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();
+    const first = cleaned.indexOf('{');
+    const last = cleaned.lastIndexOf('}');
+    if (first >= 0 && last > first) {
+      return JSON.parse(cleaned.slice(first, last + 1));
+    }
+    throw new Error('解析结构化结果失败');
+  }
+
+  async function testConnectivity(apiCfg) {
+    return await requestAI(
+      apiCfg,
+      [{ role: 'user', content: '请只回复“知微连接成功”六个字。' }],
+      false
+    );
+  }
+
+  // --- 3. 错题拍照/文本结构化诊断 ---
+  async function diagnoseNewMistake(apiCfg, stu, subject, noteText, photoDataUrl) {
+    const C = window.ZW4_CURRICULUM;
+    const gInfo = C.getGradeInfo(stu.gradeId);
+    const sMeta = C.getStageMeta(stu.gradeId);
+    const causes = C.getCausesForSubject(subject);
+
+    const sys = `你是《知微》K-12 精准查漏补缺导师。学生当前年级：${gInfo.label}。${sMeta.promptGuide}
+请仔细分析这道【${subject}】错题（如果有照片，请同时识别印刷原题与学生的手写错误步骤）。
+严格只输出一个 JSON 对象（不要有任何多余前后缀），字段要求如下：
+{
+  "topic": "具体考点名称（12字以内，如：二次函数含参区间最值 / 完形上下文转折辨析 / 历史改革影响材料提取）",
+  "cleanStem": "去除学生手写字迹与红笔批改后的完整干净原题干（方便后续打印空白重做卷）",
+  "rawErrorStep": "一针见血指出学生原解具体从哪一步想歪或漏了什么（若无手写步骤则指出本题最典型的失分陷阱）",
+  "prereqConcept": "这道题背后依赖的前置基础概念是什么（方便溯源补洞）",
+  "cause": "必须从以下列表中选最贴切的一项：${causes.join(' | ')}",
+  "firstHint": "给学生的第一句启发式引导提问（不要直接说出原题最终答案，引导他自己想通卡点！）",
+  "variantQuestion": "针对同一薄弱点生成的 1 道同难度换数/换景同类变式题（你必须在内部先完整算一遍确保条件自洽有唯一解，题末不要附答案）",
+  "variantAnswer": "上述同类变式题的标准答案与关键步骤解析（先隐藏，供学生做完后核验）",
+  "vocabItems": [
+    { "term": "仅当学科为语文或英语时，从本题提取1-2个盲区生词/固定搭配/文言实词，其他学科返回空数组[]", "note": "简明释义与原句搭配" }
+  ]
+}`;
+
+    const userParts = [];
+    userParts.push({
+      type: 'text',
+      text: `科目：${subject}。${noteText ? '学生补充说明或题干：' + noteText : '请识别图片中的错题及手写步骤。'}`
+    });
+    if (photoDataUrl) {
+      userParts.push({ type: 'image_url', image_url: { url: photoDataUrl } });
+    }
+
+    const raw = await requestAI(
+      apiCfg,
+      [
+        { role: 'system', content: sys },
+        { role: 'user', content: photoDataUrl ? userParts : userParts[0].text }
+      ],
+      Boolean(photoDataUrl)
+    );
+
+    return extractJSON(raw);
+  }
+
+  // --- 4. 单道错题内嵌启发式多轮追问 ---
+  async function chatOnMistake(apiCfg, stu, mistake, userQuestion) {
+    const C = window.ZW4_CURRICULUM;
+    const gInfo = C.getGradeInfo(stu.gradeId);
+    const sMeta = C.getStageMeta(stu.gradeId);
+    const history = mistake.chatHistory || [];
+    const userTurnCount = history.filter(h => h.role === 'user').length;
+
+    const sys = `你是《知微》私人学习教练，正在辅导一名【${gInfo.label}】学生彻底搞懂一道【${mistake.subject}】错题。
+${sMeta.promptGuide}
+【原题】：${mistake.cleanStem}
+【诊断错因】：${mistake.cause}（${mistake.rawErrorStep}）
+【前置基础】：${mistake.prereqConcept || '课内基础定义'}
+教学规则：
+1. 若学生提问次数较少（当前第 ${userTurnCount + 1} 轮），请采用苏格拉底渐进启发：肯定合理部分，每次只点拨关键一步，引导他自己算出结果。
+2. 若学生已经连续追问 ≥ 3 轮仍表示不懂，说明卡在了前置基础，请立刻停止反问，温和清晰地把前置概念「${mistake.prereqConcept || ''}」和本题完整步骤一步步拆解讲透，保护孩子信心！
+3. 回复保持清晰精炼，分段易读。`;
+
+    const msgs = [{ role: 'system', content: sys }];
+    history.slice(-8).forEach(h => msgs.push({ role: h.role, content: h.content }));
+    msgs.push({ role: 'user', content: userQuestion });
+
+    return await requestAI(apiCfg, msgs, false);
+  }
+
+  // --- 5. 同类变式题批改验收（防假掌握核心关） ---
+  async function checkVariantWork(apiCfg, stu, mistake, studentAnswerText, scratchPhotoDataUrl) {
+    const C = window.ZW4_CURRICULUM;
+    const gInfo = C.getGradeInfo(stu.gradeId);
+    const sMeta = C.getStageMeta(stu.gradeId);
+
+    const sys = `你是《知微》变式闯关批改老师（学生年级：${gInfo.label}）。${sMeta.promptGuide}
+请核验学生独立完成的同类变式题作答（文字或草稿纸照片）。
+【变式题目】：${mistake.variantQuestion}
+【参考标准答案】：${mistake.variantAnswer || '请严谨推导核验'}
+请严格只输出一个 JSON 对象：
+{
+  "passed": true或false,
+  "feedback": "若做对：具体表扬哪一步做得好并确认薄弱点已过关；若做错：温和指出草稿或答案具体哪一步出了偏差（不直接甩完整答案，鼓励改完再交，若全错则给一步关键提示）",
+  "suggestedSummary": "帮学生提炼一句22字以内的避坑要点（供学生参考填入总结栏）"
+}`;
+
+    const parts = [{ type: 'text', text: `学生提交的答案/步骤：${studentAnswerText || '（请批改所附草稿纸手写步骤照片）'}` }];
+    if (scratchPhotoDataUrl) {
+      parts.push({ type: 'image_url', image_url: { url: scratchPhotoDataUrl } });
+    }
+
+    const raw = await requestAI(
+      apiCfg,
+      [
+        { role: 'system', content: sys },
+        { role: 'user', content: scratchPhotoDataUrl ? parts : parts[0].text }
+      ],
+      Boolean(scratchPhotoDataUrl)
+    );
+    return extractJSON(raw);
+  }
+
+  // --- 6. AI 专项辅导室多轮对话（难题启发 / 作文升格 / 新课自学 / 文科踩分&费曼） ---
+  const COACH_MODES = {
+    socratic: {
+      label: '难题启发讲题',
+      placeholder: '输入不会做的题目，或拍题目照片发上来，AI 一步步引导你想通...',
+      rule: '严禁第一轮直接给最终答案！先定位考察什么知识点，给最小提示引导孩子思考；连续3轮卡住再完整讲透并退回补前置概念。'
+    },
+    essay: {
+      label: '语英作文升格',
+      placeholder: '贴入或拍下语文/英语作文原稿（可注明满分几分、得了多少分）...',
+      rule: '严禁替学生代写整篇新作文！请按该学段真实中高考作文评分细则：①指出当前得分档差距具体在哪2-3点；②挑出原文2-3句干瘪句做「原句 vs 升格示范 + 修改理由」对照；③布置1个重点段落让学生自己动手重写二稿发你复批。'
+    },
+    selfstudy: {
+      label: '新课预习自学',
+      placeholder: '输入准备预习或自学的章节（如：初二物理·凸透镜成像 / 初三数学·圆周角定理）...',
+      rule: '按无培训班三步防夹生导学：①先出1-2道简短前置知识小问题确认地基；②用直观易懂的原理推导新概念（拒绝死背定义）；③最后出1道常见反例辨析题和1道基础应用题检验是否真学会（防止进度不等于掌握度的假超前）。'
+    },
+    feynman: {
+      label: '材料踩分 / 费曼抽查',
+      placeholder: '发历史/道法主观大题练踩分点，或把今天刚学的定理讲给“糊涂小学弟”听...',
+      rule: '若学生发来历史/道法/地理/生物主观题：严格按「①审设问词→②圈材料证据→③映射教材术语→④分点规范」标出已得分点与漏得分点；若学生讲概念定理：扮演爱问为什么的小学弟，专门针对他跳步或模糊边界抛1个反例追问。'
+    }
+  };
+
+  async function chatInStudio(apiCfg, stu, modeKey, messagesList) {
+    const C = window.ZW4_CURRICULUM;
+    const gInfo = C.getGradeInfo(stu.gradeId);
+    const sMeta = C.getStageMeta(stu.gradeId);
+    const mCfg = COACH_MODES[modeKey] || COACH_MODES.socratic;
+
+    const sys = `你是《知微》K-12 私人专项导师。当前学生：${stu.name}（${gInfo.label}，阶段目标：${stu.targetGoal || sMeta.stageGoal}）。
+${sMeta.promptGuide}
+当前辅导模式：【${mCfg.label}】
+执行铁律：${mCfg.rule}`;
+
+    const apiMsgs = [{ role: 'system', content: sys }];
+    let hasImage = false;
+    messagesList.slice(-10).forEach(msg => {
+      if (msg.photo) {
+        hasImage = true;
+        apiMsgs.push({
+          role: msg.role,
+          content: [
+            { type: 'text', text: msg.text || '请结合图片进行分析指导。' },
+            { type: 'image_url', image_url: { url: msg.photo } }
+          ]
+        });
+      } else {
+        apiMsgs.push({ role: msg.role, content: msg.text });
+      }
+    });
+
+    return await requestAI(apiCfg, apiMsgs, hasImage);
+  }
+
+  // --- 7. 三通道保底语音引擎（供生词/古诗文易错字听写与单读） ---
+  let dictTimer = null;
+  let audioEl = null;
+  let audioCtx = null;
+
+  function beep(freq = 680, sec = 0.09) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      g.gain.setValueAtTime(0.11, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + sec);
+      osc.connect(g);
+      g.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + sec);
+    } catch (_) {}
+  }
+
+  function stopVoice() {
+    if (dictTimer) { clearTimeout(dictTimer); dictTimer = null; }
+    if (audioEl) { try { audioEl.pause(); audioEl = null; } catch (_) {} }
+    if (window.ZhiWeiNativeTTS && window.ZhiWeiNativeTTS.stop) {
+      try { window.ZhiWeiNativeTTS.stop(); } catch (_) {}
+    }
+    if (window.speechSynthesis) {
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+    }
+  }
+
+  function speakOnce(text, onDone) {
+    const clean = (text || '').trim();
+    if (!clean) { if (onDone) onDone(); return; }
+    const isEng = /^[a-zA-Z0-9\s\-',.?!]+$/.test(clean);
+    const lang = isEng ? 'en-US' : 'zh-CN';
+    const estMs = isEng ? Math.max(1500, clean.length * 115) : Math.max(1700, clean.length * 360);
+
+    // 1) Android 原生离线 TextToSpeech
+    if (window.ZhiWeiNativeTTS && typeof window.ZhiWeiNativeTTS.speak === 'function') {
+      try {
+        if (window.ZhiWeiNativeTTS.speak(clean, lang, 0.88)) {
+          dictTimer = setTimeout(() => { if (onDone) onDone(); }, estMs);
+          return;
+        }
+      } catch (_) {}
+    }
+
+    // 2) 桌面浏览器有效语音合成
+    const hasVoices = window.speechSynthesis && window.speechSynthesis.getVoices && window.speechSynthesis.getVoices().length > 0;
+    if (hasVoices) {
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(clean);
+        u.lang = lang;
+        u.rate = 0.88;
+        let called = false;
+        const finish = () => { if (!called) { called = true; if (onDone) onDone(); } };
+        u.onend = () => { dictTimer = setTimeout(finish, 300); };
+        u.onerror = () => playOnlineDict(clean, isEng, estMs, finish);
+        window.speechSynthesis.speak(u);
+        dictTimer = setTimeout(finish, estMs + 1500);
+        return;
+      } catch (_) {}
+    }
+
+    // 3) 国内直连词典发音流保底
+    playOnlineDict(clean, isEng, estMs, onDone);
+  }
+
+  function playOnlineDict(clean, isEng, estMs, onDone) {
+    try {
+      const url = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(clean)}&le=${isEng ? 'eng' : 'zh'}&type=2`;
+      const aud = new Audio(url);
+      audioEl = aud;
+      let done = false;
+      const finish = () => { if (!done) { done = true; if (onDone) onDone(); } };
+      aud.onended = () => { dictTimer = setTimeout(finish, 300); };
+      aud.onerror = () => { beep(520, 0.14); dictTimer = setTimeout(finish, estMs); };
+      const pr = aud.play();
+      if (pr && pr.catch) pr.catch(() => { beep(520, 0.14); dictTimer = setTimeout(finish, estMs); });
+      dictTimer = setTimeout(finish, estMs + 2200);
+    } catch (_) {
+      beep(520, 0.14);
+      dictTimer = setTimeout(() => { if (onDone) onDone(); }, estMs);
+    }
+  }
+
+  function runDictationSequence(items, onStep, onComplete) {
+    stopVoice();
+    if (!items || !items.length) { if (onComplete) onComplete(); return; }
+    beep(740, 0.1);
+    let i = 0;
+
+    function nextWord() {
+      if (i >= items.length) {
+        beep(880, 0.16);
+        if (onComplete) onComplete();
+        return;
+      }
+      const w = items[i];
+      if (onStep) onStep(i, items.length, w, '第一遍朗读');
+      speakOnce(w.term, () => {
+        dictTimer = setTimeout(() => {
+          if (onStep) onStep(i, items.length, w, '第二遍朗读');
+          speakOnce(w.term, () => {
+            beep(580, 0.08);
+            if (onStep) onStep(i, items.length, w, '停顿 5 秒请纸上默写...');
+            dictTimer = setTimeout(() => {
+              i++;
+              nextWord();
+            }, 4600);
+          });
+        }, 850);
+      });
+    }
+    nextWord();
+  }
+
+  return {
+    PRESETS,
+    COACH_MODES,
+    compressImage,
+    testConnectivity,
+    diagnoseNewMistake,
+    chatOnMistake,
+    checkVariantWork,
+    chatInStudio,
+    beep,
+    speakOnce,
+    stopVoice,
+    runDictationSequence
+  };
+})();

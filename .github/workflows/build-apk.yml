@@ -1,4 +1,4 @@
-name: Build Android APK (知微 V3.4)
+name: Build Android APK (知微 V4.0)
 
 on:
   push:
@@ -38,25 +38,26 @@ jobs:
           ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk zhiwei-v3.4.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk zhiwei-v4.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: zhiwei-v3.4-apk
-          path: zhiwei-v3.4.apk
+          name: zhiwei-v4.0-apk
+          path: zhiwei-v4.0.apk
           retention-days: 30
 
       - name: Publish Direct APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.4-latest
-          name: 知微 V3.4 真机精修与实时星图版（安卓直装 APK）
+          tag_name: v4.0-latest
+          name: 知微 V4.0 护心查漏补缺重构正式版（安卓直装 APK）
           body: |
-            ### 知微 V3.4 终版 · 点击下方 `zhiwei-v3.4.apk` 直接覆盖安装
-            - **100% 真数据实时动态星图**：新增错题/变式通关/FSRS遗忘衰减/真考金印核销/切换9科胶囊，星图星体与光链实时动态变化，点任意星直达破壁舱
-            - **原生安卓发声 & 遮罩真联动**：内置 Android 原生 `TextToSpeech` + 国内直连真人词典保底 + 单词独立 `🔊` 试听；全学段遮罩翻翻卡与「全部揭晓」联动
-            - **彻底零闪屏 & 350px 18屏全检零折行**：计时器/滑块/报默全改局部 DOM 更新；小4科/初9科/高9科全科可见可录分；防碰撞 ROI 四象限零重叠；56% 安全区重绘桌面图标零裁切
-            - **精简国内直连三引擎**：仅保留阿里云百炼、硅基流动、火山方舟豆包（双引擎视觉+推理免翻墙），顶栏新增【指南】双角色操作手册
-          files: zhiwei-v3.4.apk
+            ### 知微 V4.0 正式版 · 点击下方 `zhiwei-v4.0.apk` 直接下载安装
+            - **真实孩子建档 & 双端物理隔离**：首次打开直接登记孩子真实档案（支持小学一年级至高中三年级 12 个精确年级与自由增减在学科目，支持多孩独立档案）；顶栏一键切换【学生端 4 栏】与【家长端 4 栏（4位密码保护，默认 `0000`）】。
+            - **身心健康护航底盘**：每日记录睡眠、运动与校内作业负荷；睡眠不足或作业繁重自动触发护心减量（限制当晚补漏 ≤ 1 题，优先保睡眠）。
+            - **错题四步彻底清零**：拍照/手动录错题 → AI 识图找错步 & 溯源前置概念 → 单题内嵌多轮启发追问 → 同类变式纸笔验真（支持拍草稿纸 AI 批改或离线自评）→ 第 2/7/15/30 天间隔复查与考前一句话避坑总结本 + 原生安卓语音自动报听写。
+            - **及早防偏科雷达与空白 A4 重练卷**：家长端一次批量录入全科成绩，自动对比个人均线预警偏科苗头与重复错因；支持白天代拍录题、一键勾选生成无手写痕迹 A4 空白重练卷（支持原生安卓打印/存 PDF 或导出 HTML 发微信电脑打印）。
+            - **国内三大直连 AI 引擎**：原生兼容火山方舟·豆包 `/api/v3/responses`（默认 `doubao-seed-2-1-lite-260915` 多模态直连）、阿里云百炼、硅基流动。
+          files: zhiwei-v4.0.apk
           make_latest: true

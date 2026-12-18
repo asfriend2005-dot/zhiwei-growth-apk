@@ -1,7 +1,7 @@
 {
   "name": "zhiwei-app",
-  "version": "3.4.0",
-  "description": "知微 V3.2 · 见微知著 K-12 离线优先星图错题诊断、自学破冰与护心成长系统",
+  "version": "4.0.0",
+  "description": "知微 V4.0 · 护心查漏补缺与十二年升学成长系统（学生端+家长端双端隔离）",
   "private": true,
   "scripts": {
     "sync": "npx cap sync android"
