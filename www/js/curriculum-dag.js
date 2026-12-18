@@ -112,61 +112,61 @@ window.ZW_CURRICULUM = (function () {
   // 当某节点连续出错触发红灯时，系统顺着 prereq 自动回溯定位“真正断掉的前置骨头”！
   const KNOWLEDGE_DAG = [
     // --- 小学数学 -> 初中数学 -> 高中数学 纵向主干链 ---
-    { id: 'em_num20', stage: 'elem_low', subject: '数学', name: '20以内凑十破十算理', prereq: null },
-    { id: 'em_muldiv', stage: 'elem_low', subject: '数学', name: '乘除法意义与竖式算理', prereq: 'em_num20' },
-    { id: 'em_frac', stage: 'elem_high', subject: '数学', name: '分数通分约分与四则运算', prereq: 'em_muldiv' },
-    { id: 'em_ratio', stage: 'elem_high', subject: '数学', name: '比例关系与行程/工程应用题建模', prereq: 'em_frac' },
-    { id: 'em_area', stage: 'elem_high', subject: '数学', name: '平面几何割补与面积转化', prereq: 'em_muldiv' },
+    { id: 'em_num20', stage: 'elem_low', subject: '数学', short: '破十算理', name: '20以内凑十破十算理', prereq: null },
+    { id: 'em_muldiv', stage: 'elem_low', subject: '数学', short: '乘除算理', name: '乘除法意义与竖式算理', prereq: 'em_num20' },
+    { id: 'em_frac', stage: 'elem_high', subject: '数学', short: '分数四则', name: '分数通分约分与四则运算', prereq: 'em_muldiv' },
+    { id: 'em_ratio', stage: 'elem_high', subject: '数学', short: '比例建模', name: '比例关系与行程/工程应用题建模', prereq: 'em_frac' },
+    { id: 'em_area', stage: 'elem_high', subject: '数学', short: '面积割补', name: '平面几何割补与面积转化', prereq: 'em_muldiv' },
 
-    { id: 'jm_alg', stage: 'junior', subject: '数学', name: '有理数符号与整式分式化简', prereq: 'em_frac' },
-    { id: 'jm_eq1', stage: 'junior', subject: '数学', name: '一元一次/二元一次方程组建模', prereq: 'em_ratio' },
-    { id: 'jm_eq2', stage: 'junior', subject: '数学', name: '一元二次方程配方法与求根公式', prereq: 'jm_alg' },
-    { id: 'jm_fn1', stage: 'junior', subject: '数学', name: '一次函数与反比例函数图像性质', prereq: 'jm_eq1' },
-    { id: 'jm_fn2', stage: 'junior', subject: '数学', name: '二次函数对称轴、顶点与区间最值', prereq: 'jm_eq2' },
-    { id: 'jm_tri', stage: 'junior', subject: '数学', name: '全等与相似三角形辅助线模型', prereq: 'em_area' },
-    { id: 'jm_cir', stage: 'junior', subject: '数学', name: '圆的性质、切线证明与隐圆最值', prereq: 'jm_tri' },
-    { id: 'jm_trig', stage: 'junior', subject: '数学', name: '锐角三角函数与解直角三角形', prereq: 'jm_tri' },
+    { id: 'jm_alg', stage: 'junior', subject: '数学', short: '整式分式', name: '有理数符号与整式分式化简', prereq: 'em_frac' },
+    { id: 'jm_eq1', stage: 'junior', subject: '数学', short: '方程建模', name: '一元一次/二元一次方程组建模', prereq: 'em_ratio' },
+    { id: 'jm_eq2', stage: 'junior', subject: '数学', short: '配方法', name: '一元二次方程配方法与求根公式', prereq: 'jm_alg' },
+    { id: 'jm_fn1', stage: 'junior', subject: '数学', short: '一次反比', name: '一次函数与反比例函数图像性质', prereq: 'jm_eq1' },
+    { id: 'jm_fn2', stage: 'junior', subject: '数学', short: '动轴最值', name: '二次函数对称轴、顶点与区间最值', prereq: 'jm_eq2' },
+    { id: 'jm_tri', stage: 'junior', subject: '数学', short: '全等相似', name: '全等与相似三角形辅助线模型', prereq: 'em_area' },
+    { id: 'jm_cir', stage: 'junior', subject: '数学', short: '圆与切线', name: '圆的性质、切线证明与隐圆最值', prereq: 'jm_tri' },
+    { id: 'jm_trig', stage: 'junior', subject: '数学', short: '三角函数', name: '锐角三角函数与解直角三角形', prereq: 'jm_tri' },
 
-    { id: 'sm_fn_prop', stage: 'senior', subject: '数学', name: '高中函数单调性、奇偶性与含参分类讨论', prereq: 'jm_fn2' },
-    { id: 'sm_exp_log', stage: 'senior', subject: '数学', name: '指对幂函数运算与复合函数图像', prereq: 'sm_fn_prop' },
-    { id: 'sm_trig', stage: 'senior', subject: '数学', name: '三角恒等变换、诱导公式与解三角形', prereq: 'jm_trig' },
-    { id: 'sm_conic', stage: 'senior', subject: '数学', name: '解析几何圆锥曲线联立与韦达定理', prereq: 'jm_cir' },
-    { id: 'sm_deriv', stage: 'senior', subject: '数学', name: '导数单调性极值与恒成立压轴', prereq: 'sm_fn_prop' },
+    { id: 'sm_fn_prop', stage: 'senior', subject: '数学', short: '含参单调', name: '高中函数单调性、奇偶性与含参分类讨论', prereq: 'jm_fn2' },
+    { id: 'sm_exp_log', stage: 'senior', subject: '数学', short: '指对幂函', name: '指对幂函数运算与复合函数图像', prereq: 'sm_fn_prop' },
+    { id: 'sm_trig', stage: 'senior', subject: '数学', short: '三角恒等', name: '三角恒等变换、诱导公式与解三角形', prereq: 'jm_trig' },
+    { id: 'sm_conic', stage: 'senior', subject: '数学', short: '圆锥曲线', name: '解析几何圆锥曲线联立与韦达定理', prereq: 'jm_cir' },
+    { id: 'sm_deriv', stage: 'senior', subject: '数学', short: '导数极值', name: '导数单调性极值与恒成立压轴', prereq: 'sm_fn_prop' },
 
     // --- 初高中物理链 ---
-    { id: 'jp_force', stage: 'junior', subject: '物理', name: '受力分析、二力平衡与摩擦力判别', prereq: null },
-    { id: 'jp_press', stage: 'junior', subject: '物理', name: '压强与浮力阿基米德综合分析', prereq: 'jp_force' },
-    { id: 'jp_elec', stage: 'junior', subject: '物理', name: '串并联电路识别、欧姆定律与电功率动态电路', prereq: 'jm_eq1' },
-    { id: 'sp_newton', stage: 'senior', subject: '物理', name: '正交分解与牛顿第二定律连接体模型', prereq: 'jp_force' },
-    { id: 'sp_energy', stage: 'senior', subject: '物理', name: '动能定理、机械能守恒与动量碰撞综合', prereq: 'sp_newton' },
-    { id: 'sp_field', stage: 'senior', subject: '物理', name: '带电粒子在电磁场中的圆周运动', prereq: 'sp_newton' },
+    { id: 'jp_force', stage: 'junior', subject: '物理', short: '受力分析', name: '受力分析、二力平衡与摩擦力判别', prereq: null },
+    { id: 'jp_press', stage: 'junior', subject: '物理', short: '压强浮力', name: '压强与浮力阿基米德综合分析', prereq: 'jp_force' },
+    { id: 'jp_elec', stage: 'junior', subject: '物理', short: '动态电路', name: '串并联电路识别、欧姆定律与电功率动态电路', prereq: 'jm_eq1' },
+    { id: 'sp_newton', stage: 'senior', subject: '物理', short: '牛顿定律', name: '正交分解与牛顿第二定律连接体模型', prereq: 'jp_force' },
+    { id: 'sp_energy', stage: 'senior', subject: '物理', short: '动量能量', name: '动能定理、机械能守恒与动量碰撞综合', prereq: 'sp_newton' },
+    { id: 'sp_field', stage: 'senior', subject: '物理', short: '电磁圆周', name: '带电粒子在电磁场中的圆周运动', prereq: 'sp_newton' },
 
     // --- 初高中化学链 ---
-    { id: 'jc_chem_eq', stage: 'junior', subject: '化学', name: '化合价、化学式与方程式配平', prereq: null },
-    { id: 'jc_acid', stage: 'junior', subject: '化学', name: '酸碱盐复分解反应与物质除杂推断', prereq: 'jc_chem_eq' },
-    { id: 'sc_redox', stage: 'senior', subject: '化学', name: '氧化还原电子守恒与离子方程式', prereq: 'jc_acid' },
-    { id: 'sc_equil', stage: 'senior', subject: '化学', name: '化学反应速率与勒夏特列平衡移动', prereq: 'sc_redox' },
+    { id: 'jc_chem_eq', stage: 'junior', subject: '化学', short: '化学配平', name: '化合价、化学式与方程式配平', prereq: null },
+    { id: 'jc_acid', stage: 'junior', subject: '化学', short: '酸碱复分', name: '酸碱盐复分解反应与物质除杂推断', prereq: 'jc_chem_eq' },
+    { id: 'sc_redox', stage: 'senior', subject: '化学', short: '氧化还原', name: '氧化还原电子守恒与离子方程式', prereq: 'jc_acid' },
+    { id: 'sc_equil', stage: 'senior', subject: '化学', short: '平衡移动', name: '化学反应速率与勒夏特列平衡移动', prereq: 'sc_redox' },
 
     // --- 语文跨学段链 ---
-    { id: 'ec_read1', stage: 'elem_low', subject: '语文', name: '识字写字、自然段朗读与看图讲故事', prereq: null },
-    { id: 'ec_read2', stage: 'elem_high', subject: '语文', name: '长文中心思想概括与记叙文细节五要素', prereq: 'ec_read1' },
-    { id: 'jc_classic', stage: 'junior', subject: '语文', name: '文言文高频实词虚词课内外迁移', prereq: 'ec_read2' },
-    { id: 'jc_modern', stage: 'junior', subject: '语文', name: '现代文阅读作用题/含义题文本证据踩分', prereq: 'ec_read2' },
-    { id: 'jc_essay', stage: 'junior', subject: '语文', name: '考场记叙文立意选材与动作环境细节升格', prereq: 'ec_read2' },
-    { id: 'sc_arg', stage: 'senior', subject: '语文', name: '高考议论文二元思辨立意与分论点论证链', prereq: 'jc_essay' },
+    { id: 'ec_read1', stage: 'elem_low', subject: '语文', short: '识字朗读', name: '识字写字、自然段朗读与看图讲故事', prereq: null },
+    { id: 'ec_read2', stage: 'elem_high', subject: '语文', short: '长文概括', name: '长文中心思想概括与记叙文细节五要素', prereq: 'ec_read1' },
+    { id: 'jc_classic', stage: 'junior', subject: '语文', short: '文言实词', name: '文言文高频实词虚词课内外迁移', prereq: 'ec_read2' },
+    { id: 'jc_modern', stage: 'junior', subject: '语文', short: '阅读踩分', name: '现代文阅读作用题/含义题文本证据踩分', prereq: 'ec_read2' },
+    { id: 'jc_essay', stage: 'junior', subject: '语文', short: '记叙升格', name: '考场记叙文立意选材与动作环境细节升格', prereq: 'ec_read2' },
+    { id: 'sc_arg', stage: 'senior', subject: '语文', short: '思辨议论', name: '高考议论文二元思辨立意与分论点论证链', prereq: 'jc_essay' },
 
     // --- 英语跨学段链 ---
-    { id: 'ee_phonics', stage: 'elem_low', subject: '英语', name: '自然拼读、日常听说语感与核心情景词', prereq: null },
-    { id: 'ee_sent', stage: 'elem_high', subject: '英语', name: '基础时态（一般现在/过去/将来）与基础句型', prereq: 'ee_phonics' },
-    { id: 'je_clause', stage: 'junior', subject: '英语', name: '完形高频辨析、宾语/定语从句长难句拆解', prereq: 'ee_sent' },
-    { id: 'je_write', stage: 'junior', subject: '英语', name: '英语书面表达要点覆盖、逻辑衔接与高分句式升格', prereq: 'je_clause' },
-    { id: 'se_read_wr', stage: 'senior', subject: '英语', name: '高考七选五逻辑链与读后续写情节情感协同', prereq: 'je_write' },
+    { id: 'ee_phonics', stage: 'elem_low', subject: '英语', short: '自然拼读', name: '自然拼读、日常听说语感与核心情景词', prereq: null },
+    { id: 'ee_sent', stage: 'elem_high', subject: '英语', short: '基础时态', name: '基础时态（一般现在/过去/将来）与基础句型', prereq: 'ee_phonics' },
+    { id: 'je_clause', stage: 'junior', subject: '英语', short: '完形从句', name: '完形高频辨析、宾语/定语从句长难句拆解', prereq: 'ee_sent' },
+    { id: 'je_write', stage: 'junior', subject: '英语', short: '书面升格', name: '英语书面表达要点覆盖、逻辑衔接与高分句式升格', prereq: 'je_clause' },
+    { id: 'se_read_wr', stage: 'senior', subject: '英语', short: '读后续写', name: '高考七选五逻辑链与读后续写情节情感协同', prereq: 'je_write' },
 
     // --- 历史 / 道法(政治) 主观材料题链 ---
-    { id: 'jh_mat', stage: 'junior', subject: '历史', name: '历史材料题时空定位、史料提取与背景影响多维作答', prereq: 'ec_read2' },
-    { id: 'jd_rubric', stage: 'junior', subject: '道法', name: '道法主观题设问辨析（原因/意义/做法）与材料观点融合', prereq: 'ec_read2' },
-    { id: 'sh_essay', stage: 'senior', subject: '历史', name: '高考历史开放性小论文（拟定论题+史论结合叙事）', prereq: 'jh_mat' },
-    { id: 'sp_pol', stage: 'senior', subject: '政治', name: '经济/政治/哲学模块主观题逻辑推导与术语踩分', prereq: 'jd_rubric' }
+    { id: 'jh_mat', stage: 'junior', subject: '历史', short: '材料踩分', name: '历史材料题时空定位、史料提取与背景影响多维作答', prereq: 'ec_read2' },
+    { id: 'jd_rubric', stage: 'junior', subject: '道法', short: '道法踩分', name: '道法主观题设问辨析（原因/意义/做法）与材料观点融合', prereq: 'ec_read2' },
+    { id: 'sh_essay', stage: 'senior', subject: '历史', short: '史论小文', name: '高考历史开放性小论文（拟定论题+史论结合叙事）', prereq: 'jh_mat' },
+    { id: 'sp_pol', stage: 'senior', subject: '政治', short: '政治主观', name: '经济/政治/哲学模块主观题逻辑推导与术语踩分', prereq: 'jd_rubric' }
   ];
 
   const NODE_MAP = new Map(KNOWLEDGE_DAG.map((n) => [n.id, n]));

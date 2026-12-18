@@ -221,46 +221,122 @@ window.ZW_PILLARS = (function () {
     return JSON.parse(m[0]);
   }
 
-  // --- 6. 体育中考达标标准 & 高中 3+1+2 选科提分 ROI 象限 SVG ---
+  // --- 6. 体育中考达标标准 & 零重叠全科目 ROI 象限 + 全科明细矩阵 ---
   const PE_BENCHMARKS = {
     elem_low:  { item: '1分钟跳绳（小一满分线 115 次）', target: 115, unit: '次/分', defaultVal: 118 },
     elem_high: { item: '1分钟跳绳（小六优秀线 155 次）', target: 155, unit: '次/分', defaultVal: 148 },
-    junior:    { item: '深圳中考体育 · 1分钟跳绳（满分线 194 次）', target: 194, unit: '次/分', defaultVal: 182 },
+    junior:    { item: '深圳中考体育 · 1分钟跳绳（满分线 194 次）', target: 194, unit: '次/分', defaultVal: 184 },
     senior:    { item: '高中体能心肺 · 1000m/800m 配速达标度', target: 100, unit: '%', defaultVal: 88 }
   };
 
   function renderSubjectROISVG(stu) {
-    // X-axis: Current Exam Score % (50..100), Y-axis: Marginal Gain Potential / Mistake Fix Conversion (high at top)
-    const exams = stu.exams || [];
-    if (!exams.length) return '<div class="t-xs">录入至少 2 科成绩后自动生成提分投入产出（ROI）四象限图。</div>';
-
-    const pts = exams.slice(0, 6).map((ex) => {
-      const scorePct = Math.max(52, Math.min(98, Math.round((Number(ex.score) / Math.max(1, Number(ex.full))) * 100)));
-      // Higher ROI potential when score is 70-88% and mistakes are actively being fixed
-      const subMistakes = (stu.mistakes || []).filter(m => m.subject === ex.subject);
-      const fixBonus = subMistakes.length * 14;
-      const potential = Math.min(92, Math.max(20, (100 - scorePct) * 2.1 + fixBonus));
-      return { sub: ex.subject, xPct: scorePct, yPot: potential };
+    const C = window.ZW_CURRICULUM;
+    const stageCfg = C.getStageConfig(stu.stage);
+    const allSubjects = stageCfg.subjects || [];
+    const examMap = {};
+    (stu.exams || []).forEach((ex) => {
+      if (!examMap[ex.subject]) examMap[ex.subject] = ex;
     });
 
-    const mapX = p => 28 + ((p - 50) / 50) * 256;
-    const mapY = pot => 118 - (pot / 100) * 96;
+    const tested = [];
+    allSubjects.forEach((sub) => {
+      const ex = examMap[sub];
+      if (ex) {
+        const pct = Math.max(40, Math.min(100, Math.round((Number(ex.score) / Math.max(1, Number(ex.full))) * 100)));
+        const mCnt = (stu.mistakes || []).filter(m => m.subject === sub && m.status !== 'IMMUNIZED').length;
+        const potential = Math.min(92, Math.max(16, (100 - pct) * 2.2 + mCnt * 14));
+        tested.push({ sub, short: sub.slice(0, 1), pct, potential, mCnt, raw: `${ex.score}/${ex.full}` });
+      }
+    });
 
-    return `
-      <svg viewBox="0 0 304 136" style="width:100%; height:132px; display:block;">
-        <rect x="28" y="16" width="128" height="51" fill="rgba(245,158,11,0.10)" rx="4"/>
-        <rect x="156" y="16" width="128" height="51" fill="rgba(16,185,129,0.10)" rx="4"/>
-        <line x1="28" y1="67" x2="284" y2="67" stroke="rgba(148,163,184,0.3)" stroke-dasharray="3 3"/>
-        <line x1="156" y1="16" x2="156" y2="118" stroke="rgba(148,163,184,0.3)" stroke-dasharray="3 3"/>
-        <text x="34" y="28" font-size="10" font-weight="700" fill="#F59E0B">黄金提分仓（投入产出最高）</text>
-        <text x="164" y="28" font-size="10" font-weight="700" fill="#10B981">优势选科/护城主力</text>
-        <text x="156" y="131" font-size="10" fill="#8A9993" text-anchor="middle">横轴：当前得分率(50%→100%) · 纵轴：近期修补涨分弹性</text>
-        ${pts.map(p => `
-          <circle cx="${mapX(p.xPct).toFixed(1)}" cy="${mapY(p.yPot).toFixed(1)}" r="5.5" fill="${p.xPct < 84 ? '#F59E0B' : '#10B981'}" stroke="#fff" stroke-width="1.3"/>
-          <text x="${mapX(p.xPct).toFixed(1)}" y="${(mapY(p.yPot) - 8).toFixed(1)}" font-size="10.5" font-weight="700" fill="currentColor" text-anchor="middle">${p.sub}(${p.xPct}%)</text>
-        `).join('')}
+    // Dynamic X range so clustered 75%~95% scores spread cleanly across full width!
+    const minScore = tested.length ? Math.max(40, Math.min(...tested.map(t => t.pct)) - 6) : 60;
+    const span = Math.max(15, 100 - minScore);
+    const midScore = Math.round(minScore + span * 0.5);
+
+    const mapX = (p) => 24 + ((p - minScore) / span) * 268;
+    const mapY = (pot) => 114 - (pot / 100) * 86;
+
+    // Deterministic 2D repulsion so circular subject badges NEVER collide!
+    const placed = tested.map((t) => ({ ...t, cx: mapX(t.pct), cy: mapY(t.potential) }));
+    for (let iter = 0; iter < 18; iter++) {
+      for (let i = 0; i < placed.length; i++) {
+        for (let j = i + 1; j < placed.length; j++) {
+          const dx = placed[j].cx - placed[i].cx;
+          const dy = placed[j].cy - placed[i].cy;
+          const dist = Math.hypot(dx, dy) || 0.1;
+          const minDist = 23;
+          if (dist < minDist) {
+            const push = (minDist - dist) * 0.52;
+            const ux = dx / dist;
+            const uy = dy / dist;
+            placed[j].cx = Math.min(296, Math.max(22, placed[j].cx + ux * push));
+            placed[j].cy = Math.min(116, Math.max(26, placed[j].cy + uy * push));
+            placed[i].cx = Math.min(296, Math.max(22, placed[i].cx - ux * push));
+            placed[i].cy = Math.min(116, Math.max(26, placed[i].cy - uy * push));
+          }
+        }
+      }
+    }
+
+    const svgPart = tested.length ? `
+      <svg viewBox="0 0 316 138" style="width:100%; height:142px; display:block;">
+        <rect x="16" y="14" width="142" height="52" fill="rgba(245,158,11,0.11)" rx="6"/>
+        <rect x="158" y="14" width="142" height="52" fill="rgba(16,185,129,0.11)" rx="6"/>
+        <rect x="16" y="66" width="142" height="54" fill="rgba(244,63,94,0.06)" rx="6"/>
+        <rect x="158" y="66" width="142" height="54" fill="rgba(255,255,255,0.03)" rx="6"/>
+        <line x1="16" y1="66" x2="300" y2="66" stroke="rgba(148,163,184,0.28)" stroke-dasharray="3 3"/>
+        <line x1="158" y1="14" x2="158" y2="120" stroke="rgba(148,163,184,0.28)" stroke-dasharray="3 3"/>
+        <text x="22" y="27" font-size="10" font-weight="700" fill="#F59E0B">黄金提分仓 (优先投入)</text>
+        <text x="165" y="27" font-size="10" font-weight="700" fill="#10B981">优势主力仓 (稳固保持)</text>
+        <text x="20" y="133" font-size="10" fill="#8A9993">${minScore}%</text>
+        <text x="158" y="133" font-size="10" fill="#8A9993" text-anchor="middle">得分率 (${midScore}%分界)</text>
+        <text x="298" y="133" font-size="10" fill="#8A9993" text-anchor="end">100%</text>
+        ${placed.map(p => {
+          const col = p.pct < 85 ? '#D97706' : '#059669';
+          return `
+            <g>
+              <circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="10.5" fill="${col}" stroke="#FFFFFF" stroke-width="1.4"/>
+              <text x="${p.cx.toFixed(1)}" y="${(p.cy + 3.8).toFixed(1)}" font-size="10.5" font-weight="800" fill="#FFFFFF" text-anchor="middle">${p.short}</text>
+            </g>
+          `;
+        }).join('')}
       </svg>
+    ` : '<div class="t-xs">暂无考试记录，可在下方录入各科最新成绩。</div>';
+
+    // Full All-Subject Matrix so EVERY subject of the stage is 100% visible & readable!
+    const matrixPart = `
+      <div class="grid-3" style="margin-top:8px;">
+        ${allSubjects.map(sub => {
+          const ex = examMap[sub];
+          const mCnt = (stu.mistakes || []).filter(m => m.subject === sub && m.status !== 'IMMUNIZED').length;
+          if (!ex) {
+            return `
+              <div class="l-card-sm" style="padding:8px 9px;">
+                <div class="row-between" style="gap:4px;">
+                  <span style="font-size:12px; font-weight:700;">${sub}</span>
+                  <span class="t-muted">未录分</span>
+                </div>
+                <div class="t-muted" style="margin-top:2px;">待攻错题 ${mCnt}</div>
+              </div>
+            `;
+          }
+          const pct = Math.round((Number(ex.score) / Math.max(1, Number(ex.full))) * 100);
+          const isFocus = pct < 85;
+          return `
+            <div class="l-card-sm" style="padding:8px 9px; border-color:${isFocus ? 'rgba(245,158,11,0.45)' : 'var(--rim)'};">
+              <div class="row-between" style="gap:4px;">
+                <span style="font-size:12px; font-weight:700;">${sub}</span>
+                <span class="zw-mono" style="font-size:12px; font-weight:800; color:${isFocus ? 'var(--gold)' : 'var(--jade)'};">${pct}%</span>
+              </div>
+              <div class="t-muted" style="margin-top:2px;">${isFocus ? '黄金提分' : '优势主力'} · 错题${mCnt}</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
     `;
+
+    return svgPart + matrixPart;
   }
 
   // --- 7. 每学期一册《知微 · 个人破壁纪传》排版生成器 ---

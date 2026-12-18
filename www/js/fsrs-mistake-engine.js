@@ -191,15 +191,121 @@ window.ZW_ENGINE = (function () {
     });
   }
 
-  // --- 4. 自动语音报听写引擎 (Web Speech Synthesis，零流量离线发声) ---
+  // --- 4. 三通道保底语音发声引擎 (Android 原生 TTS + 国内直连真人词典流 + Web Speech + 离线清脆提示音) ---
   let dictationTimer = null;
+  let activeAudioEl = null;
+  let audioCtx = null;
+
+  function playCueBell(freq = 660, durationSec = 0.11) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + durationSec);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + durationSec);
+    } catch (_) {}
+  }
+
   function stopDictation() {
     if (dictationTimer) {
       clearTimeout(dictationTimer);
       dictationTimer = null;
     }
+    if (activeAudioEl) {
+      try { activeAudioEl.pause(); activeAudioEl = null; } catch (_) {}
+    }
+    if (window.ZhiWeiNativeTTS && typeof window.ZhiWeiNativeTTS.stop === 'function') {
+      try { window.ZhiWeiNativeTTS.stop(); } catch (_) {}
+    }
     if (window.speechSynthesis) {
       try { window.speechSynthesis.cancel(); } catch (_) {}
+    }
+  }
+
+  function speakTextOnce(text, cb) {
+    const clean = (text || '').trim();
+    if (!clean) {
+      if (cb) cb();
+      return;
+    }
+    const isEng = /^[a-zA-Z0-9\s\-',.?!]+$/.test(clean);
+    const lang = isEng ? 'en-US' : 'zh-CN';
+    const estMs = isEng ? Math.max(1500, clean.length * 115) : Math.max(1700, clean.length * 360);
+
+    // 通道 1：安卓 APK 原生系统 TTS (100% 离线发声)
+    if (window.ZhiWeiNativeTTS && typeof window.ZhiWeiNativeTTS.speak === 'function') {
+      try {
+        const ok = window.ZhiWeiNativeTTS.speak(clean, lang, 0.88);
+        if (ok) {
+          dictationTimer = setTimeout(() => { if (cb) cb(); }, estMs);
+          return;
+        }
+      } catch (_) {}
+    }
+
+    // 通道 2：桌面端浏览器自带有效语音库 (过滤安卓 WebView 空壳 speechSynthesis)
+    const hasWebVoices = window.speechSynthesis && typeof window.speechSynthesis.getVoices === 'function' && window.speechSynthesis.getVoices().length > 0;
+    if (hasWebVoices) {
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(clean);
+        u.lang = lang;
+        u.rate = 0.88;
+        let finished = false;
+        const doneOnce = () => {
+          if (finished) return;
+          finished = true;
+          if (cb) cb();
+        };
+        u.onend = () => { dictationTimer = setTimeout(doneOnce, 350); };
+        u.onerror = () => tryOnlineDictAudio(clean, isEng, estMs, doneOnce);
+        window.speechSynthesis.speak(u);
+        // Watchdog in case WebView stalls onend
+        dictationTimer = setTimeout(doneOnce, estMs + 1600);
+        return;
+      } catch (_) {}
+    }
+
+    // 通道 3：国内直连有道词典发音流保底（免 Key，中英双语高清人声）
+    tryOnlineDictAudio(clean, isEng, estMs, cb);
+  }
+
+  function tryOnlineDictAudio(clean, isEng, estMs, cb) {
+    try {
+      const url = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(clean)}&le=${isEng ? 'eng' : 'zh'}&type=2`;
+      const aud = new Audio(url);
+      activeAudioEl = aud;
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (cb) cb();
+      };
+      aud.onended = () => { dictationTimer = setTimeout(finish, 350); };
+      aud.onerror = () => {
+        playCueBell(520, 0.16);
+        dictationTimer = setTimeout(finish, estMs);
+      };
+      const p = aud.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          playCueBell(520, 0.16);
+          dictationTimer = setTimeout(finish, estMs);
+        });
+      }
+      dictationTimer = setTimeout(finish, estMs + 2200);
+    } catch (_) {
+      playCueBell(520, 0.16);
+      dictationTimer = setTimeout(() => { if (cb) cb(); }, estMs);
     }
   }
 
@@ -209,45 +315,30 @@ window.ZW_ENGINE = (function () {
       if (onDone) onDone();
       return;
     }
+    playCueBell(740, 0.12);
     let idx = 0;
-
-    function speakOne(text, lang, cb) {
-      if (!window.speechSynthesis) {
-        dictationTimer = setTimeout(cb, 1800);
-        return;
-      }
-      try {
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = lang;
-        u.rate = lang.startsWith('en') ? 0.86 : 0.9;
-        u.onend = () => { dictationTimer = setTimeout(cb, 600); };
-        u.onerror = () => { dictationTimer = setTimeout(cb, 1200); };
-        window.speechSynthesis.speak(u);
-      } catch (_) {
-        dictationTimer = setTimeout(cb, 1400);
-      }
-    }
 
     function step() {
       if (idx >= words.length) {
+        playCueBell(880, 0.18);
         if (onDone) onDone();
         return;
       }
       const item = words[idx];
-      const isEng = /^[a-zA-Z\s\-']+$/.test(item.term.trim());
-      const lang = isEng ? 'en-US' : 'zh-CN';
       if (onProgress) onProgress(idx, words.length, item, 'reading_1');
 
-      // 第 1 遍朗读 -> 停 1.2s -> 第 2 遍朗读 -> 留白 5s 供纸上落笔
-      speakOne(item.term, lang, () => {
-        if (onProgress) onProgress(idx, words.length, item, 'reading_2');
-        speakOne(item.term, lang, () => {
-          if (onProgress) onProgress(idx, words.length, item, 'writing_pause');
-          dictationTimer = setTimeout(() => {
-            idx += 1;
-            step();
-          }, 4800);
-        });
+      speakTextOnce(item.term, () => {
+        dictationTimer = setTimeout(() => {
+          if (onProgress) onProgress(idx, words.length, item, 'reading_2');
+          speakTextOnce(item.term, () => {
+            playCueBell(587, 0.09);
+            if (onProgress) onProgress(idx, words.length, item, 'writing_pause');
+            dictationTimer = setTimeout(() => {
+              idx += 1;
+              step();
+            }, 4600);
+          });
+        }, 900);
       });
     }
 
@@ -261,6 +352,8 @@ window.ZW_ENGINE = (function () {
     scheduleNextFSRS,
     simulateButterfly,
     getProbeQuestionsForStage,
+    speakTextOnce,
+    playCueBell,
     startAutoDictation,
     stopDictation
   };
