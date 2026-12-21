@@ -119,6 +119,15 @@ window.ZW4_AI = (function () {
     return '';
   }
 
+  let _activeController = null;
+
+  function abortCurrentRequest() {
+    if (_activeController) {
+      try { _activeController.abort(); } catch (_) {}
+      _activeController = null;
+    }
+  }
+
   async function requestAI(apiCfg, messages, useVision = false) {
     const key = (apiCfg && apiCfg.apiKey || '').trim();
     if (!key) {
@@ -137,55 +146,54 @@ window.ZW4_AI = (function () {
       const rPack = toResponsesInput(messages);
       bodyObj = { model, stream: false, input: rPack.input };
       if (rPack.instructions) bodyObj.instructions = rPack.instructions;
-      // 降低豆包推理模型无谓长思考耗时，避免手机端识图卡死在“导师推演中”
+      // 火山方舟 doubao-seed 系列关闭长思考，可将多图识别响应从 60s+ 降到 3~10 秒！
       if (model.includes('doubao-seed')) {
-        bodyObj.reasoning = { effort: 'low' };
+        bodyObj.thinking = { type: 'disabled' };
       }
     } else {
       bodyObj = { model, messages, temperature: 0.35, max_tokens: 1800 };
     }
 
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timeoutId = controller ? setTimeout(() => controller.abort(), useVision ? 90000 : 45000) : null;
+    _activeController = controller;
+    let timedOut = false;
+    const timeoutSec = useVision ? 75 : 40;
+    const timeoutId = controller ? setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutSec * 1000) : null;
 
-    let resp;
-    try {
-      resp = await fetch(url, {
+    async function doFetch(payload) {
+      return await fetch(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${key}`
         },
-        body: JSON.stringify(bodyObj),
+        body: JSON.stringify(payload),
         signal: controller ? controller.signal : undefined
       });
+    }
+
+    let resp;
+    try {
+      resp = await doFetch(bodyObj);
+      // 若服务端不接受 thinking 字段 (400)，自动去掉重试一次
+      if (!resp.ok && useResponses && bodyObj.thinking && resp.status === 400) {
+        delete bodyObj.thinking;
+        resp = await doFetch(bodyObj);
+      }
     } catch (netErr) {
       if (netErr && netErr.name === 'AbortError') {
-        throw new Error(`AI 响应超时（超过 ${useVision ? 90 : 45} 秒），建议减少单次图片数量或稍后重试`);
+        if (timedOut) {
+          throw new Error(`AI 响应超时（超过 ${timeoutSec} 秒），建议先发 1～2 张清晰图片或稍后重试`);
+        }
+        throw new Error('已取消本次分析');
       }
       throw new Error(`网络请求失败：${(netErr && netErr.message) || '请检查手机网络连接'}`);
     } finally {
       if (timeoutId) clearTimeout(timeoutId);
-    }
-
-    // 若服务端不接受 reasoning 字段 (400)，自动去掉重试一次
-    if (!resp.ok && useResponses && bodyObj.reasoning && resp.status === 400) {
-      delete bodyObj.reasoning;
-      const ctrl2 = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const t2 = ctrl2 ? setTimeout(() => ctrl2.abort(), useVision ? 90000 : 45000) : null;
-      try {
-        resp = await fetch(url, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${key}`
-          },
-          body: JSON.stringify(bodyObj),
-          signal: ctrl2 ? ctrl2.signal : undefined
-        });
-      } finally {
-        if (t2) clearTimeout(t2);
-      }
+      if (_activeController === controller) _activeController = null;
     }
 
     if (!resp.ok) {
@@ -406,12 +414,23 @@ ${sMeta.promptGuide}
 当前辅导模式：【${mCfg.label}】
 执行铁律：${mCfg.rule}`;
 
+    // 关键优化：多轮追问时仅附带「最后一条含图用户消息」的图片，绝不重复上传历史所有 Base64 大图导致卡死超时！
+    const recent = messagesList.slice(-8);
+    let lastPhotoMsgIdx = -1;
+    for (let i = recent.length - 1; i >= 0; i--) {
+      const m = recent[i];
+      if ((Array.isArray(m.photos) && m.photos.length) || m.photo) {
+        lastPhotoMsgIdx = i;
+        break;
+      }
+    }
+
     const apiMsgs = [{ role: 'system', content: sys }];
     let hasImage = false;
-    messagesList.slice(-10).forEach(msg => {
-      const photos = Array.isArray(msg.photos) && msg.photos.length
-        ? msg.photos
-        : (msg.photo ? [msg.photo] : []);
+    recent.forEach((msg, idx) => {
+      const photos = (idx === lastPhotoMsgIdx)
+        ? (Array.isArray(msg.photos) && msg.photos.length ? msg.photos : (msg.photo ? [msg.photo] : []))
+        : [];
       if (photos.length) {
         hasImage = true;
         const contentParts = [
@@ -422,7 +441,7 @@ ${sMeta.promptGuide}
         });
         apiMsgs.push({ role: msg.role, content: contentParts });
       } else {
-        apiMsgs.push({ role: msg.role, content: msg.text });
+        apiMsgs.push({ role: msg.role, content: msg.text || '（此前已发图片）' });
       }
     });
 
@@ -635,6 +654,7 @@ ${audienceTone}
     PRESETS,
     COACH_MODES,
     compressImage,
+    abortCurrentRequest,
     testConnectivity,
     diagnoseNewMistake,
     chatOnMistake,

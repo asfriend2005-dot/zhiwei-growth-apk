@@ -38,6 +38,7 @@
     activeSessionId: '',
     coachPendingPhotos: [],
     coachSending: false,
+    coachElapsedSec: 0,
     coachError: '',
     notebookSubTab: 'summary',  // summary | vocab | cloze | growth
     clozeRevealed: {},
@@ -82,6 +83,15 @@
 
   let toastTimer = null;
   let varCountdownInterval = null;
+  let coachElapsedInterval = null;
+
+  function stopCoachTimer() {
+    if (coachElapsedInterval) {
+      clearInterval(coachElapsedInterval);
+      coachElapsedInterval = null;
+    }
+    ui.coachElapsedSec = 0;
+  }
 
   function stopVariantTimer() {
     if (varCountdownInterval) {
@@ -2327,6 +2337,13 @@ ${esc(m.variantAnswer || '（暂无预设答案，可使用 AI 批改或点编�
           `}
         </div>
 
+        ${ui.coachSending ? `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--brand-soft);color:var(--brand);border-radius:9px;padding:8px 10px;margin-bottom:8px;font-size:12.5px;">
+            <span>正在识别分析，已用时 <strong id="coach-elapsed-lbl">${ui.coachElapsedSec}</strong> 秒（已自动关闭长思考加速）...</span>
+            <button type="button" id="btn-coach-abort" class="btn btn-sm btn-danger" style="height:26px;font-size:11.5px;">停止</button>
+          </div>
+        ` : ''}
+
         ${ui.coachError ? `
           <div style="background:var(--danger-soft);color:var(--danger);border-radius:9px;padding:8px 10px;margin-bottom:8px;font-size:12.5px;word-break:break-word;">
             ✗ ${esc(ui.coachError)}
@@ -2434,7 +2451,18 @@ ${esc(m.variantAnswer || '（暂无预设答案，可使用 AI 批改或点编�
       };
     });
 
-    document.getElementById('btn-coach-send').onclick = async () => {
+      const abortBtn = document.getElementById('btn-coach-abort');
+      if (abortBtn) {
+        abortBtn.onclick = () => {
+          AI.abortCurrentRequest();
+          stopCoachTimer();
+          ui.coachSending = false;
+          ui.coachError = '已手动停止本次分析。可减少图片数量或点发送重试。';
+          renderAll();
+        };
+      }
+
+      document.getElementById('btn-coach-send').onclick = async () => {
       if (ui.coachSending) return;
       const text = (document.getElementById('inp-coach-msg').value || '').trim();
       if (!text && !ui.coachPendingPhotos.length) {
@@ -2451,6 +2479,13 @@ ${esc(m.variantAnswer || '（暂无预设答案，可使用 AI 批改或点编�
       ui.coachPendingPhotos = [];
       ui.coachError = '';
       ui.coachSending = true;
+      ui.coachElapsedSec = 0;
+      if (coachElapsedInterval) clearInterval(coachElapsedInterval);
+      coachElapsedInterval = setInterval(() => {
+        ui.coachElapsedSec += 1;
+        const lbl = document.getElementById('coach-elapsed-lbl');
+        if (lbl) lbl.textContent = String(ui.coachElapsedSec);
+      }, 1000);
       persist();
       renderAll();
 
@@ -2462,6 +2497,7 @@ ${esc(m.variantAnswer || '（暂无预设答案，可使用 AI 批改或点编�
         ui.coachError = (err && err.message) || 'AI 导师响应失败，请检查网络或 API 配置';
         showToast(ui.coachError, 4500);
       } finally {
+        stopCoachTimer();
         ui.coachSending = false;
         renderAll();
       }

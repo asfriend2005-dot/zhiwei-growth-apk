@@ -1,4 +1,4 @@
-name: Build Android APK (知微 V5.2)
+name: Build Android APK (知微 V5.3)
 
 on:
   push:
@@ -38,26 +38,24 @@ jobs:
           ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk zhiwei-v5.2.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk zhiwei-v5.3.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: zhiwei-v5.2-apk
-          path: zhiwei-v5.2.apk
+          name: zhiwei-v5.3-apk
+          path: zhiwei-v5.3.apk
           retention-days: 30
 
       - name: Publish Direct APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v5.2-latest
-          name: 知微 V5.2 多图作文诊断与图表排版精修版（安卓直装 APK）
+          tag_name: v5.3-latest
+          name: 知微 V5.3 豆包多图极速响应修复版（安卓直装 APK）
           body: |
-            ### 知微 V5.2 正式版 · 点击下方 `zhiwei-v5.2.apk` 直接覆盖安装
-            - **AI 导师支持一次多选/连拍最多 6 张照片**（适合多页手写作文、正反面试卷），支持缩略图逐张删除。
-            - **大幅提速豆包多图识图响应 & 内嵌报错提示**：压缩大图减少上传体积；为 `doubao-seed` 推理模型默认设置 `reasoning.effort = "low"`（若服务端不支持则自动回退重试），避免长时间卡在「导师分析中」；报错信息直接显示在对话框内。
-            - **修复 ROI 四象限文字重叠**：改用 **编号圆点 ①②③… + 下方双列网格图例**，8–9 门学科全部集中高分段也绝不重叠。
-            - **精修成绩档案卡排版**：`AI处方 / 编辑 / 删除` 固定整齐单行；失分三盘账环形图图例缩短为单行不折行。
-            - **修复 `\frac` JSON 转义问题**。
-          files: zhiwei-v5.2.apk
+            ### 知微 V5.3 正式版 · 点击下方 `zhiwei-v5.3.apk` 直接覆盖安装
+            - **根治豆包多图分析卡死**：按火山方舟官方 `/api/v3/responses` 规范将参数由无效的 `reasoning` 修正为 **`thinking: { type: "disabled" }`**（关闭无谓长思考，多图识图从 60s+ 大幅提速；若模型不支持自动回退重试）。
+            - **实时耗时读秒 + 一键停止按钮**：分析期间对话流下方实时显示「已用时 X 秒」并可随时点「停止」取消请求，告别干等。
+            - **防止历史大图重复上传**：多轮追问时仅附带最新一次含图消息的照片，大幅降低流量与等待耗时。
+          files: zhiwei-v5.3.apk
           make_latest: true

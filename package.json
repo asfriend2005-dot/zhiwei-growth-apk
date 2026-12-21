@@ -1,7 +1,7 @@
 {
   "name": "zhiwei-app",
-  "version": "5.2.0",
-  "description": "知微 V5.2 · 多图作文诊断 + 豆包低耗时推理 + ROI四象限防重叠与成绩卡排版精修",
+  "version": "5.3.0",
+  "description": "知微 V5.3 · 豆包多图关闭长思考极速响应 + 实时计时与停止按钮 + 历史大图不重复上传",
   "private": true,
   "scripts": {
     "sync": "npx cap sync android"
