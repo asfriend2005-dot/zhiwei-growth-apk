@@ -36,8 +36,9 @@
     varTimerRunning: false,
     coachMode: 'socratic',
     activeSessionId: '',
-    coachPendingPhoto: '',
+    coachPendingPhotos: [],
     coachSending: false,
+    coachError: '',
     notebookSubTab: 'summary',  // summary | vocab | cloze | growth
     clozeRevealed: {},
     clozeRevealAll: false,
@@ -2316,19 +2317,31 @@ ${esc(m.variantAnswer || '（暂无预设答案，可使用 AI 批改或点编�
         </div>
 
         <div id="coach-stream" class="chat-stream" style="min-height:190px;margin-bottom:10px;">
-          ${(sess.messages && sess.messages.length) ? sess.messages.map(msg => `
-            <div class="chat-msg ${msg.role === 'user' ? 'user' : 'assistant'}">${esc(msg.text || '')}${msg.photo ? `<img src="${msg.photo}" class="chat-photo" alt="上传图片" />` : ''}</div>
-          `).join('') : `
+          ${(sess.messages && sess.messages.length) ? sess.messages.map(msg => {
+            const pArr = Array.isArray(msg.photos) && msg.photos.length ? msg.photos : (msg.photo ? [msg.photo] : []);
+            return `<div class="chat-msg ${msg.role === 'user' ? 'user' : 'assistant'}">${esc(msg.text || '')}${pArr.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">${pArr.map(u => `<img src="${u}" class="chat-photo" style="margin-top:0;max-height:140px;max-width:${pArr.length > 1 ? '47%' : '100%'};object-fit:cover;" alt="上传图片" />`).join('')}</div>` : ''}</div>`;
+          }).join('') : `
             <div class="empty-box">
-              当前模式：<strong>${esc(mCfg.label)}</strong><br/>${esc(mCfg.placeholder)}
+              当前模式：<strong>${esc(mCfg.label)}</strong><br/>${esc(mCfg.placeholder)}<br/><span style="font-size:11.5px;color:var(--text-3);">支持一次多选/连拍最多 6 张作文页或试卷照片</span>
             </div>
           `}
         </div>
 
-        ${ui.coachPendingPhoto ? `
-          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-            <img src="${ui.coachPendingPhoto}" alt="待发图片" style="height:54px;border-radius:6px;border:1px solid var(--border);" />
-            <button type="button" id="btn-clear-cphoto" class="btn btn-sm">移除图片</button>
+        ${ui.coachError ? `
+          <div style="background:var(--danger-soft);color:var(--danger);border-radius:9px;padding:8px 10px;margin-bottom:8px;font-size:12.5px;word-break:break-word;">
+            ✗ ${esc(ui.coachError)}
+          </div>
+        ` : ''}
+
+        ${ui.coachPendingPhotos.length ? `
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+            ${ui.coachPendingPhotos.map((u, i) => `
+              <div style="position:relative;">
+                <img src="${u}" alt="待发图片${i + 1}" style="height:56px;width:56px;object-fit:cover;border-radius:7px;border:1px solid var(--border);display:block;" />
+                <button type="button" data-rm-cphoto="${i}" style="position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;border:none;background:var(--danger);color:#fff;font-size:11px;line-height:1;padding:0;cursor:pointer;">×</button>
+              </div>
+            `).join('')}
+            <span style="font-size:11.5px;color:var(--text-3);">已选 ${ui.coachPendingPhotos.length}/6 张</span>
           </div>
         ` : ''}
 
@@ -2338,11 +2351,11 @@ ${esc(m.variantAnswer || '（暂无预设答案，可使用 AI 批改或点编�
 
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
           <label class="btn btn-sm" style="cursor:pointer;">
-            拍题 / 拍作文
-            <input id="inp-coach-photo" type="file" accept="image/*" style="display:none;" />
+            拍题/作文(可多选)
+            <input id="inp-coach-photo" type="file" accept="image/*" multiple style="display:none;" />
           </label>
           <button type="button" id="btn-coach-send" class="btn btn-primary" ${ui.coachSending ? 'disabled' : ''}>
-            ${ui.coachSending ? '导师推演中...' : '发送给 AI 导师'}
+            ${ui.coachSending ? '导师分析中...' : '发送给 AI 导师'}
           </button>
         </div>
       </div>
@@ -2398,25 +2411,45 @@ ${esc(m.variantAnswer || '（暂无预设答案，可使用 AI 批改或点编�
     }
 
     document.getElementById('inp-coach-photo').onchange = async (e) => {
-      const f = e.target.files && e.target.files[0];
-      if (!f) return;
-      try { ui.coachPendingPhoto = await AI.compressImage(f, 1120, 0.8); renderAll(); }
-      catch (err) { showToast(err.message); }
+      const files = Array.from((e.target.files) || []);
+      if (!files.length) return;
+      const remain = Math.max(0, 6 - ui.coachPendingPhotos.length);
+      if (remain <= 0) { showToast('单次最多添加 6 张图片'); return; }
+      try {
+        for (const f of files.slice(0, remain)) {
+          const dataUrl = await AI.compressImage(f, 960, 0.72);
+          ui.coachPendingPhotos.push(dataUrl);
+        }
+        renderAll();
+      } catch (err) {
+        showToast(err.message);
+      }
     };
 
-    const clearPhotoBtn = document.getElementById('btn-clear-cphoto');
-    if (clearPhotoBtn) clearPhotoBtn.onclick = () => { ui.coachPendingPhoto = ''; renderAll(); };
+    main.querySelectorAll('[data-rm-cphoto]').forEach(btn => {
+      btn.onclick = () => {
+        const idx = Number(btn.getAttribute('data-rm-cphoto'));
+        ui.coachPendingPhotos.splice(idx, 1);
+        renderAll();
+      };
+    });
 
     document.getElementById('btn-coach-send').onclick = async () => {
       if (ui.coachSending) return;
       const text = (document.getElementById('inp-coach-msg').value || '').trim();
-      if (!text && !ui.coachPendingPhoto) {
-        showToast('请输入问题或拍一张题目/作文图片');
+      if (!text && !ui.coachPendingPhotos.length) {
+        showToast('请输入问题或拍 1～6 张题目/作文图片');
         return;
       }
-      sess.messages.push({ role: 'user', text: text || '请结合图片进行诊断指导。', photo: ui.coachPendingPhoto || '' });
+      const photosToSend = [...ui.coachPendingPhotos];
+      sess.messages.push({
+        role: 'user',
+        text: text || (photosToSend.length > 1 ? `请结合这 ${photosToSend.length} 张图片进行完整诊断指导。` : '请结合图片进行诊断指导。'),
+        photos: photosToSend
+      });
       if (sess.messages.length === 1 && text) sess.title = `${mCfg.label}：${text.slice(0, 12)}`;
-      ui.coachPendingPhoto = '';
+      ui.coachPendingPhotos = [];
+      ui.coachError = '';
       ui.coachSending = true;
       persist();
       renderAll();
@@ -2426,7 +2459,8 @@ ${esc(m.variantAnswer || '（暂无预设答案，可使用 AI 批改或点编�
         sess.messages.push({ role: 'assistant', text: reply });
         persist();
       } catch (err) {
-        showToast(err.message);
+        ui.coachError = (err && err.message) || 'AI 导师响应失败，请检查网络或 API 配置';
+        showToast(ui.coachError, 4500);
       } finally {
         ui.coachSending = false;
         renderAll();
@@ -2996,16 +3030,14 @@ ${esc(parentReports[0].content)}</div>
           const pm = ex.postMortem || { conceptLoss: 0, skillLoss: 0, carelessTimeLoss: 0 };
           return `
             <div class="list-item">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <div>
-                  <div style="font-weight:700;font-size:15px;">${esc(ex.title)}</div>
-                  <div style="font-size:12px;color:var(--text-3);">${esc(ex.date)}</div>
-                </div>
-                <div class="btn-row">
-                  <button type="button" class="btn btn-sm btn-outline-brand" data-ai-ex="${esc(ex.id)}">AI处方</button>
-                  <button type="button" class="btn btn-sm" data-edit-ex="${esc(ex.id)}">编辑</button>
-                  <button type="button" class="btn btn-sm btn-danger" data-del-ex="${esc(ex.id)}">删除</button>
-                </div>
+              <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <div style="font-weight:700;font-size:15px;">${esc(ex.title)}</div>
+                <div style="font-size:12px;color:var(--text-3);">${esc(ex.date)}</div>
+              </div>
+              <div class="btn-row" style="margin-top:6px;">
+                <button type="button" class="btn btn-sm btn-outline-brand" data-ai-ex="${esc(ex.id)}">AI处方</button>
+                <button type="button" class="btn btn-sm" data-edit-ex="${esc(ex.id)}">编辑</button>
+                <button type="button" class="btn btn-sm btn-danger" data-del-ex="${esc(ex.id)}">删除</button>
               </div>
 
               <div class="chip-wrap" style="margin-top:8px;">

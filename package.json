@@ -1,7 +1,7 @@
 {
   "name": "zhiwei-app",
-  "version": "5.1.0",
-  "description": "知微 V5.1 · 2264节点课标知识图谱 + 豆包AI错题诊断修复 + 7大阶段成长曲线",
+  "version": "5.2.0",
+  "description": "知微 V5.2 · 多图作文诊断 + 豆包低耗时推理 + ROI四象限防重叠与成绩卡排版精修",
   "private": true,
   "scripts": {
     "sync": "npx cap sync android"

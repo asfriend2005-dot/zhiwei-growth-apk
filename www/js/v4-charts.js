@@ -214,57 +214,70 @@ window.ZW4_CHARTS = (function () {
     `;
   }
 
-  // --- 图表 4：精力投入产出 & 高中 3+1+2 选科 ROI 四象限散点图（带防重叠标签错位算法） ---
+  // --- 图表 4：精力投入产出 & 高中 3+1+2 选科 ROI 四象限散点图（编号圆点 + 底部网格图例，100% 永不重叠！） ---
   function renderROIQuadrantSVG(subjectStats) {
     const scored = (subjectStats || []).filter(s => s.pct !== null);
     if (scored.length < 3) return '';
 
-    const W = 320, H = 168;
-    const L = 24, R = 298, T = 18, B = 136;
+    const W = 320, H = 158;
+    const L = 18, R = 302, T = 20, B = 130;
     const midX = (L + R) / 2;
     const midY = (T + B) / 2;
 
-    // 计算每科坐标：X = 得分率 (55%~100%)，Y = 提分弹性潜力 (100 - pct + pending*8)
-    const placed = [];
-    scored.forEach(st => {
+    const items = scored.map((st, idx) => {
+      const num = idx + 1;
       const clampPct = Math.max(55, Math.min(100, st.pct));
-      const x = L + ((clampPct - 55) / 45) * (R - L);
+      const x = L + 12 + ((clampPct - 55) / 45) * (R - L - 24);
       const gainRaw = Math.max(6, Math.min(56, (100 - st.pct) + st.pendingCnt * 8 + st.reviewingCnt * 3));
-      const y = B - ((gainRaw - 6) / 50) * (B - T);
+      const y = B - 10 - ((gainRaw - 6) / 50) * (B - T - 26);
+      const col = st.status === 'red' ? 'var(--danger)' : (st.status === 'yellow' ? 'var(--warn)' : 'var(--ok)');
+      return { st, num, x, y, col };
+    });
 
-      // 标签防碰撞垂直错开
-      let lblY = y - 7;
-      for (const p of placed) {
-        if (Math.abs(p.x - x) < 42 && Math.abs(p.lblY - lblY) < 13) {
-          lblY = p.lblY < y ? (y + 14) : (p.lblY - 13);
+    // 对重合圆点做轻微横向分散，确保每个编号圆点清晰可辨
+    for (let i = 0; i < items.length; i++) {
+      for (let j = i + 1; j < items.length; j++) {
+        const dx = items[j].x - items[i].x;
+        const dy = items[j].y - items[i].y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 17) {
+          const push = (17 - dist) / 2 + 1;
+          items[i].x = Math.max(L + 10, items[i].x - push);
+          items[j].x = Math.min(R - 10, items[j].x + push);
+          if (Math.abs(dy) < 6) {
+            items[i].y = Math.max(T + 22, items[i].y - 5);
+            items[j].y = Math.min(B - 10, items[j].y + 5);
+          }
         }
       }
-      lblY = Math.max(T + 11, Math.min(B - 4, lblY));
-      placed.push({ st, x, y, lblY });
-    });
+    }
 
     return `
       <div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--border);">
-        <div style="font-size:12.5px;font-weight:700;margin-bottom:4px;">精力投入产出（ROI）& 选科优劣势四象限</div>
+        <div style="font-size:12.5px;font-weight:700;margin-bottom:5px;">精力投入产出（ROI）& 选科优劣势四象限</div>
         <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
-          <rect x="${L}" y="${T}" width="${midX - L}" height="${midY - T}" rx="6" fill="var(--warn)" opacity="0.11"/>
+          <rect x="${L}" y="${T}" width="${midX - L}" height="${midY - T}" rx="6" fill="var(--warn)" opacity="0.12"/>
           <rect x="${midX}" y="${T}" width="${R - midX}" height="${midY - T}" rx="6" fill="var(--ok)" opacity="0.10"/>
-          <rect x="${L}" y="${midY}" width="${R - L}" height="${B - midY}" rx="6" fill="var(--border)" opacity="0.18"/>
+          <rect x="${L}" y="${midY}" width="${R - L}" height="${B - midY}" rx="6" fill="var(--border)" opacity="0.16"/>
           <line x1="${L}" y1="${midY}" x2="${R}" y2="${midY}" stroke="var(--border)" stroke-dasharray="3,3"/>
           <line x1="${midX}" y1="${T}" x2="${midX}" y2="${B}" stroke="var(--border)" stroke-dasharray="3,3"/>
-          <text x="${L + 6}" y="${T + 14}" fill="var(--warn)" font-size="10.5" font-weight="700">黄金提分仓（优先投时间）</text>
-          <text x="${midX + 6}" y="${T + 14}" fill="var(--ok)" font-size="10.5" font-weight="700">高分待固仓</text>
-          <text x="${midX + 6}" y="${B - 6}" fill="var(--text-3)" font-size="10">稳固护城主力</text>
-          ${placed.map(p => {
-            const col = p.st.status === 'red' ? 'var(--danger)' : (p.st.status === 'yellow' ? 'var(--warn)' : 'var(--ok)');
-            const anchor = p.x > R - 38 ? 'end' : (p.x < L + 26 ? 'start' : 'middle');
-            return `
-              <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5" fill="${col}"/>
-              <text x="${p.x.toFixed(1)}" y="${p.lblY.toFixed(1)}" text-anchor="${anchor}" fill="var(--text)" font-size="10.5" font-weight="600">${esc(p.st.subject)}(${p.st.pct}%)</text>
-            `;
-          }).join('')}
+          <text x="${L + 7}" y="${T + 13}" fill="var(--warn)" font-size="10.5" font-weight="700">黄金提分仓 · 优先补</text>
+          <text x="${midX + 7}" y="${T + 13}" fill="var(--ok)" font-size="10.5" font-weight="700">高分待固仓</text>
+          <text x="${midX + 7}" y="${B - 6}" fill="var(--text-3)" font-size="10">稳固护城主力</text>
+          ${items.map(p => `
+            <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="8" fill="${p.col}" stroke="var(--surface)" stroke-width="1.2"/>
+            <text x="${p.x.toFixed(1)}" y="${(p.y + 3.5).toFixed(1)}" text-anchor="middle" fill="#FFFFFF" font-size="9.5" font-weight="700">${p.num}</text>
+          `).join('')}
           <text x="${(L + R) / 2}" y="${H - 8}" text-anchor="middle" fill="var(--text-3)" font-size="10">横轴：当前得分率 (55%→100%) ｜ 纵轴：近期修补涨分弹性 ↑</text>
         </svg>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px;">
+          ${items.map(p => `
+            <div style="display:flex;align-items:center;gap:5px;font-size:11.5px;background:var(--surface-3);border:1px solid var(--border);border-radius:7px;padding:4px 7px;min-width:0;">
+              <span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:${p.col};color:#fff;font-size:10px;font-weight:700;flex-shrink:0;">${p.num}</span>
+              <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><strong>${esc(p.st.subject)}</strong> ${p.st.pct}%${p.st.pendingCnt ? ` · 待${p.st.pendingCnt}` : ''}</span>
+            </div>
+          `).join('')}
+        </div>
       </div>
     `;
   }
@@ -377,10 +390,10 @@ window.ZW4_CHARTS = (function () {
             stroke-dasharray="${lenT.toFixed(1)} ${circ.toFixed(1)}" stroke-dashoffset="${(-(lenC + lenS)).toFixed(1)}" transform="rotate(-90 40 40)"/>
           <text x="40" y="44" text-anchor="middle" fill="var(--text)" font-size="11" font-weight="700">-${total}分</text>
         </svg>
-        <div style="font-size:12px;line-height:1.55;min-width:0;">
-          <div><span style="color:var(--danger);">●</span> 真不会（知识断层）：<strong>${c}分</strong> (${Math.round((c / total) * 100)}%)</div>
-          <div><span style="color:var(--warn);">●</span> 半会卡壳（熟练度）：<strong>${s}分</strong> (${Math.round((s / total) * 100)}%)</div>
-          <div><span style="color:var(--parent);">●</span> 审题粗心/配速失误：<strong>${t}分</strong> (${Math.round((t / total) * 100)}%)</div>
+        <div style="font-size:12px;line-height:1.7;min-width:0;flex:1;">
+          <div style="white-space:nowrap;"><span style="color:var(--danger);">●</span> 真不会：<strong>${c}分</strong> (${Math.round((c / total) * 100)}%)</div>
+          <div style="white-space:nowrap;"><span style="color:var(--warn);">●</span> 半会卡壳：<strong>${s}分</strong> (${Math.round((s / total) * 100)}%)</div>
+          <div style="white-space:nowrap;"><span style="color:var(--parent);">●</span> 审题配速：<strong>${t}分</strong> (${Math.round((t / total) * 100)}%)</div>
         </div>
       </div>
     `;

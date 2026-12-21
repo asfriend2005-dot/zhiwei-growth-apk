@@ -35,8 +35,8 @@ window.ZW4_AI = (function () {
     }
   };
 
-  // --- 1. 离线图片压缩（省空间、提速上传） ---
-  function compressImage(file, maxW = 1120, quality = 0.8) {
+  // --- 1. 离线图片压缩（省空间、大幅提速手机端豆包多图上传） ---
+  function compressImage(file, maxW = 960, quality = 0.72) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error('读取照片失败'));
@@ -49,6 +49,10 @@ window.ZW4_AI = (function () {
           if (w > maxW) {
             h = Math.round((h * maxW) / w);
             w = maxW;
+          }
+          if (h > 1400) {
+            w = Math.round((w * 1400) / h);
+            h = 1400;
           }
           const cv = document.createElement('canvas');
           cv.width = w;
@@ -133,12 +137,16 @@ window.ZW4_AI = (function () {
       const rPack = toResponsesInput(messages);
       bodyObj = { model, stream: false, input: rPack.input };
       if (rPack.instructions) bodyObj.instructions = rPack.instructions;
+      // 降低豆包推理模型无谓长思考耗时，避免手机端识图卡死在“导师推演中”
+      if (model.includes('doubao-seed')) {
+        bodyObj.reasoning = { effort: 'low' };
+      }
     } else {
       bodyObj = { model, messages, temperature: 0.35, max_tokens: 1800 };
     }
 
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timeoutId = controller ? setTimeout(() => controller.abort(), useVision ? 75000 : 45000) : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), useVision ? 90000 : 45000) : null;
 
     let resp;
     try {
@@ -153,11 +161,31 @@ window.ZW4_AI = (function () {
       });
     } catch (netErr) {
       if (netErr && netErr.name === 'AbortError') {
-        throw new Error(`AI 响应超时（超过 ${useVision ? 75 : 45} 秒），请检查网络或重试（豆包推理模型识图较慢时可稍候再试）`);
+        throw new Error(`AI 响应超时（超过 ${useVision ? 90 : 45} 秒），建议减少单次图片数量或稍后重试`);
       }
       throw new Error(`网络请求失败：${(netErr && netErr.message) || '请检查手机网络连接'}`);
     } finally {
       if (timeoutId) clearTimeout(timeoutId);
+    }
+
+    // 若服务端不接受 reasoning 字段 (400)，自动去掉重试一次
+    if (!resp.ok && useResponses && bodyObj.reasoning && resp.status === 400) {
+      delete bodyObj.reasoning;
+      const ctrl2 = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const t2 = ctrl2 ? setTimeout(() => ctrl2.abort(), useVision ? 90000 : 45000) : null;
+      try {
+        resp = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${key}`
+          },
+          body: JSON.stringify(bodyObj),
+          signal: ctrl2 ? ctrl2.signal : undefined
+        });
+      } finally {
+        if (t2) clearTimeout(t2);
+      }
     }
 
     if (!resp.ok) {
@@ -190,8 +218,9 @@ window.ZW4_AI = (function () {
       return JSON.parse(candidate);
     } catch (_) {}
 
-    // 2) 自动修复数学公式常见的非法转义（如 \frac \sqrt \times \cdot \alpha）以及字符串内裸换行
+    // 2) 自动修复数学公式常见的非法转义与裸换行（兼容 \frac / \sqrt / \cdot 等）
     const sanitized = candidate
+      .replace(/\\frac/g, '\\\\frac')
       .replace(/\\(?!(["\\/bfnrt]|u[0-9a-fA-F]{4}))/g, '\\\\')
       .replace(/,\s*([}\]])/g, '$1');
     try {
@@ -380,15 +409,18 @@ ${sMeta.promptGuide}
     const apiMsgs = [{ role: 'system', content: sys }];
     let hasImage = false;
     messagesList.slice(-10).forEach(msg => {
-      if (msg.photo) {
+      const photos = Array.isArray(msg.photos) && msg.photos.length
+        ? msg.photos
+        : (msg.photo ? [msg.photo] : []);
+      if (photos.length) {
         hasImage = true;
-        apiMsgs.push({
-          role: msg.role,
-          content: [
-            { type: 'text', text: msg.text || '请结合图片进行分析指导。' },
-            { type: 'image_url', image_url: { url: msg.photo } }
-          ]
+        const contentParts = [
+          { type: 'text', text: msg.text || `请结合这 ${photos.length} 张图片进行完整分析指导。` }
+        ];
+        photos.forEach(pUrl => {
+          contentParts.push({ type: 'image_url', image_url: { url: pUrl } });
         });
+        apiMsgs.push({ role: msg.role, content: contentParts });
       } else {
         apiMsgs.push({ role: msg.role, content: msg.text });
       }
