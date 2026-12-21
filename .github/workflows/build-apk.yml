@@ -1,4 +1,4 @@
-name: Build Android APK (知微 V5.0)
+name: Build Android APK (知微 V5.1)
 
 on:
   push:
@@ -38,25 +38,26 @@ jobs:
           ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk zhiwei-v5.0.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk zhiwei-v5.1.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: zhiwei-v5.0-apk
-          path: zhiwei-v5.0.apk
+          name: zhiwei-v5.1-apk
+          path: zhiwei-v5.1.apk
           retention-days: 30
 
       - name: Publish Direct APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v5.0-latest
-          name: 知微 V5.0 课标知识图谱与AI阶段成长闭环正式版（安卓直装 APK）
+          tag_name: v5.1-latest
+          name: 知微 V5.1 课标图谱与豆包AI错题诊断修复版（安卓直装 APK）
           body: |
-            ### 知微 V5.0 正式版 · 点击下方 `zhiwei-v5.0.apk` 直接覆盖安装
-            - **内置 2,264 节点全学段课标知识图谱 & 9,076 道离线自适应回溯诊断题**：深度整合开源项目 `CPdotgithub/cn-math-taxonomy`（CC BY-NC 4.0，含数学 827 点、英语 724 点、物理 269 点含跨数学 `mathLinks` 联动、小学语文 402 点），并按统编/人教主干补齐初高中语文、化学、历史、道法/政治、生物、地理与小学科学，答错自动顺着 `hard` 硬先修边跨年级追查底层根因。
-            - **7 大真实数据阶段成长曲线 + AI 全环节复盘**：① 今日三环身心仪表盘；② 近阶段睡眠红线 & 体育中考跳绳体测曲线；③ 本学年课标知识点真实点亮率曲线（有精确课标分母）；④ 全科木桶均衡多边形雷达；⑤ 精力投入产出 & 选科 ROI 四象限；⑥ 历次考试走势折线图；⑦ 失分三盘账环形处方图。AI 贯穿错题挂图、苏格拉底启发、5 分钟限时纸笔变式、3 行问老师请教卡与考后/阶段综合复盘。
-            - **彻底修复夜间模式短页面底部露白 & 升级书院雅致仪表 UI**：全屏固定底衬锁死深浅背景色，定制矢量 SVG 图标，350px 窄屏 14 屏实测零溢出零折行。
-            - **国内三大直连 AI 引擎**：原生兼容火山方舟·豆包 `/api/v3/responses`、阿里云百炼、硅基流动。
-          files: zhiwei-v5.0.apk
+            ### 知微 V5.1 正式版 · 点击下方 `zhiwei-v5.1.apk` 直接覆盖安装
+            - **修复豆包 AI 错题分析无反应问题**：
+              1. 火山方舟 `/api/v3/responses` 协议将 `system` 提示词独立为顶层 `instructions`，避免部分模型拒绝 `input` 内的 `system` 角色；
+              2. 新增 `extractJSON` 三级容错（自动转义数学公式 `\frac`、`\sqrt`、`\times` 等反斜杠 + 字段级正则保底），不再因 LaTeX 公式导致解析静默失败；
+              3. 新增请求超时保护（识图 75s / 纯文本 45s）与弹窗内嵌实时状态反馈框（成功/报错/耗时直接显示在按钮下方，不再被弹窗顶部 Toast 遮挡）。
+            - **完整包含 V5.0 全套能力**：内置 2,264 节点全学段课标知识图谱 + 9,076 道离线自适应回溯诊断题（源自开源 `CPdotgithub/cn-math-taxonomy`）、7 大真实数据阶段成长曲线、AI 全环节复盘、夜间模式底部露白修复及书院雅致仪表 UI。
+          files: zhiwei-v5.1.apk
           make_latest: true

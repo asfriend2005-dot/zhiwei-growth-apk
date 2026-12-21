@@ -1870,7 +1870,7 @@ ${esc(m.variantAnswer || '（暂无预设答案，可使用 AI 批改或点编�
           renderAll();
           showToast('已生成同类变式题');
         } catch (err) {
-          showToast(err.message);
+          showToast(err.message, 4000);
           genVarBtn.disabled = false;
           genVarBtn.textContent = '让 AI 根据原题生成 1 道同类变式题';
         }
@@ -2067,9 +2067,10 @@ ${esc(m.variantAnswer || '（暂无预设答案，可使用 AI 批改或点编�
         <textarea id="mf-stem" class="textarea" placeholder="输入题目内容，或拍完照点下方「AI 一键识题诊断」...">${esc(editM ? editM.cleanStem : '')}</textarea>
       </div>
 
-      <button type="button" id="btn-mf-ai-diag" class="btn btn-outline-brand btn-block" style="margin-bottom:12px;">
+      <button type="button" id="btn-mf-ai-diag" class="btn btn-outline-brand btn-block" style="margin-bottom:6px;">
         ${CH.icon('spark')}<span>AI 识图找错步 + 挂接课标图谱 + 出同类变式</span>
       </button>
+      <div id="mf-ai-status" style="font-size:12.5px;margin-bottom:10px;line-height:1.5;"></div>
 
       <div class="form-group">
         <label class="form-label" for="mf-topic">具体考点名称 *</label>
@@ -2128,14 +2129,17 @@ ${esc(m.variantAnswer || '（暂无预设答案，可使用 AI 批改或点编�
     };
 
     const aiBtn = document.getElementById('btn-mf-ai-diag');
+    const aiStatus = document.getElementById('mf-ai-status');
     aiBtn.onclick = async () => {
       const stemNote = (document.getElementById('mf-stem').value || '').trim();
       if (!curPhoto && !stemNote) {
+        if (aiStatus) aiStatus.innerHTML = `<div style="background:var(--warn-soft);color:var(--warn);padding:8px 10px;border-radius:8px;">请先拍一张错题照片，或在上方题干框输入题目文字。</div>`;
         showToast('请先拍一张错题照片或在题干栏输入题目');
         return;
       }
       aiBtn.disabled = true;
-      aiBtn.textContent = 'AI 正在识图找病灶、匹配图谱并验算变式...';
+      aiBtn.textContent = 'AI 分析中（约 5～25 秒）...';
+      if (aiStatus) aiStatus.innerHTML = `<div style="background:var(--brand-soft);color:var(--brand);padding:8px 10px;border-radius:8px;">正在调用 <strong>${esc(db.api && db.api.visionModel || '豆包')}</strong> ${curPhoto ? '识别手写照片并' : ''}分析错步与同类变式，请稍候不要关闭窗口...</div>`;
       try {
         const res = await AI.diagnoseNewMistake(db.api, stu, subSel.value, stemNote, curPhoto);
         if (res.topic) document.getElementById('mf-topic').value = res.topic;
@@ -2169,9 +2173,12 @@ ${esc(m.variantAnswer || '（暂无预设答案，可使用 AI 批改或点编�
             }
           });
         }
+        if (aiStatus) aiStatus.innerHTML = `<div style="background:var(--ok-soft);color:var(--ok);padding:8px 10px;border-radius:8px;">✓ AI 诊断完成！已自动填入考点、错步剖析、先修基础与同类变式题，请核对后点底部「存入错题库」。</div>`;
         showToast('AI 诊断与图谱定位完成，请核对后保存');
       } catch (err) {
-        showToast(err.message || 'AI 诊断失败，可直接手动保存');
+        const msg = (err && err.message) || 'AI 诊断失败，可直接手动保存';
+        if (aiStatus) aiStatus.innerHTML = `<div style="background:var(--danger-soft);color:var(--danger);padding:8px 10px;border-radius:8px;word-break:break-word;">✗ ${esc(msg)}</div>`;
+        showToast(msg, 4000);
       } finally {
         aiBtn.disabled = false;
         aiBtn.innerHTML = `${CH.icon('spark')}<span>AI 识图找错步 + 挂接课标图谱 + 出同类变式</span>`;

@@ -64,13 +64,19 @@ window.ZW4_AI = (function () {
 
   // --- 2. 兼容 /responses (豆包新版) 与 /chat/completions (百炼/硅基) 的统一请求器 ---
   function toResponsesInput(messages) {
-    return messages.map(m => {
-      const role = m.role === 'system' ? 'system' : (m.role === 'assistant' ? 'assistant' : 'user');
-      if (typeof m.content === 'string') {
-        return { role, content: [{ type: 'input_text', text: m.content }] };
+    // 火山方舟 /api/v3/responses 兼容写法：提取 system 为顶层 instructions，input 仅放 user / assistant
+    const sysParts = [];
+    const inputItems = [];
+    messages.forEach(m => {
+      if (m.role === 'system') {
+        sysParts.push(typeof m.content === 'string' ? m.content : '');
+        return;
       }
-      if (Array.isArray(m.content)) {
-        return {
+      const role = m.role === 'assistant' ? 'assistant' : 'user';
+      if (typeof m.content === 'string') {
+        inputItems.push({ role, content: [{ type: 'input_text', text: m.content }] });
+      } else if (Array.isArray(m.content)) {
+        inputItems.push({
           role,
           content: m.content.map(part => {
             if (part.type === 'image_url' && part.image_url && part.image_url.url) {
@@ -78,10 +84,15 @@ window.ZW4_AI = (function () {
             }
             return { type: 'input_text', text: part.text || '' };
           })
-        };
+        });
+      } else {
+        inputItems.push({ role, content: [{ type: 'input_text', text: String(m.content || '') }] });
       }
-      return { role, content: [{ type: 'input_text', text: String(m.content || '') }] };
     });
+    return {
+      instructions: sysParts.filter(Boolean).join('\n\n'),
+      input: inputItems
+    };
   }
 
   function parseResponsesOutput(data) {
@@ -107,7 +118,7 @@ window.ZW4_AI = (function () {
   async function requestAI(apiCfg, messages, useVision = false) {
     const key = (apiCfg && apiCfg.apiKey || '').trim();
     if (!key) {
-      throw new Error('请先切到「家长端 → 档案与设置」填入 AI API Key（支持豆包 / 阿里云百炼 / 硅基流动）');
+      throw new Error('请先切到「家长端 → 档案设置」填入 AI API Key（支持豆包 / 阿里云百炼 / 硅基流动）');
     }
     const base = (apiCfg.baseUrl || PRESETS.ark.baseUrl).trim().replace(/\/+$/, '');
     const model = (useVision ? (apiCfg.visionModel || apiCfg.textModel) : apiCfg.textModel).trim();
@@ -117,22 +128,41 @@ window.ZW4_AI = (function () {
       ? (base.endsWith('/responses') ? base : `${base}/responses`)
       : (base.endsWith('/chat/completions') ? base : `${base}/chat/completions`);
 
-    const bodyObj = useResponses
-      ? { model, stream: false, input: toResponsesInput(messages) }
-      : { model, messages, temperature: 0.35, max_tokens: 1800 };
+    let bodyObj;
+    if (useResponses) {
+      const rPack = toResponsesInput(messages);
+      bodyObj = { model, stream: false, input: rPack.input };
+      if (rPack.instructions) bodyObj.instructions = rPack.instructions;
+    } else {
+      bodyObj = { model, messages, temperature: 0.35, max_tokens: 1800 };
+    }
 
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${key}`
-      },
-      body: JSON.stringify(bodyObj)
-    });
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), useVision ? 75000 : 45000) : null;
+
+    let resp;
+    try {
+      resp = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${key}`
+        },
+        body: JSON.stringify(bodyObj),
+        signal: controller ? controller.signal : undefined
+      });
+    } catch (netErr) {
+      if (netErr && netErr.name === 'AbortError') {
+        throw new Error(`AI 响应超时（超过 ${useVision ? 75 : 45} 秒），请检查网络或重试（豆包推理模型识图较慢时可稍候再试）`);
+      }
+      throw new Error(`网络请求失败：${(netErr && netErr.message) || '请检查手机网络连接'}`);
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
 
     if (!resp.ok) {
       const errText = await resp.text().catch(() => '');
-      throw new Error(`AI 请求失败 (${resp.status})：${errText.slice(0, 160) || '请核对 API Key、接口地址和模型名称'}`);
+      throw new Error(`AI 请求失败 (${resp.status})：${errText.slice(0, 220) || '请核对 API Key、接口地址和模型名称'}`);
     }
 
     const data = await resp.json();
@@ -140,18 +170,59 @@ window.ZW4_AI = (function () {
       ? parseResponsesOutput(data)
       : (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || '').trim();
 
-    if (!text) throw new Error('AI 未返回有效内容，请检查模型配置');
+    if (!text) {
+      const hint = data && data.error && data.error.message ? data.error.message : JSON.stringify(data).slice(0, 120);
+      throw new Error(`AI 未返回正文内容（${hint}）`);
+    }
     return text;
   }
 
   function extractJSON(rawText) {
-    const cleaned = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();
+    const cleaned = String(rawText || '').replace(/```json/gi, '').replace(/```/g, '').trim();
     const first = cleaned.indexOf('{');
     const last = cleaned.lastIndexOf('}');
-    if (first >= 0 && last > first) {
-      return JSON.parse(cleaned.slice(first, last + 1));
+    if (first < 0 || last <= first) {
+      throw new Error('模型未按 JSON 格式返回：' + cleaned.slice(0, 100));
     }
-    throw new Error('解析结构化结果失败');
+    const candidate = cleaned.slice(first, last + 1);
+    // 1) 直接解析
+    try {
+      return JSON.parse(candidate);
+    } catch (_) {}
+
+    // 2) 自动修复数学公式常见的非法转义（如 \frac \sqrt \times \cdot \alpha）以及字符串内裸换行
+    const sanitized = candidate
+      .replace(/\\(?!(["\\/bfnrt]|u[0-9a-fA-F]{4}))/g, '\\\\')
+      .replace(/,\s*([}\]])/g, '$1');
+    try {
+      return JSON.parse(sanitized);
+    } catch (e2) {
+      // 3) 字段级容错提取，确保绝不白费一次 AI 识别
+      const pick = (k) => {
+        const m = candidate.match(new RegExp(`"${k}"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"`));
+        return m ? m[1].replace(/\\n/g, '\n').replace(/\\"/g, '"') : '';
+      };
+      const topic = pick('topic');
+      const cleanStem = pick('cleanStem');
+      const rawErrorStep = pick('rawErrorStep');
+      if (topic || cleanStem || rawErrorStep) {
+        return {
+          topicId: pick('topicId'),
+          topic,
+          cleanStem,
+          rawErrorStep,
+          prereqConcept: pick('prereqConcept'),
+          cause: pick('cause'),
+          firstHint: pick('firstHint'),
+          variantQuestion: pick('variantQuestion'),
+          variantAnswer: pick('variantAnswer'),
+          clozePrompt: pick('clozePrompt'),
+          clozeAnswer: pick('clozeAnswer'),
+          vocabItems: []
+        };
+      }
+      throw new Error('解析 AI 结果失败：' + (e2 && e2.message || '') + ' | 片段：' + candidate.slice(0, 80));
+    }
   }
 
   async function testConnectivity(apiCfg) {
