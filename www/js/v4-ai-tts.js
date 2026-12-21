@@ -162,17 +162,21 @@ window.ZW4_AI = (function () {
     );
   }
 
-  // --- 3. 错题拍照/文本结构化诊断 ---
+  // --- 3. 错题拍照/文本结构化诊断（自动挂载知识脉络节点 + 提取遮罩自测卡/盲区词） ---
   async function diagnoseNewMistake(apiCfg, stu, subject, noteText, photoDataUrl) {
     const C = window.ZW4_CURRICULUM;
+    const K = window.ZW4_KMAP;
     const gInfo = C.getGradeInfo(stu.gradeId);
     const sMeta = C.getStageMeta(stu.gradeId);
     const causes = C.getCausesForSubject(subject);
+    const realNodes = K ? K.getTopicsForSubject(stu, subject, 'current').slice(0, 35) : [];
+    const nodeChoices = realNodes.map(n => `${n.id}:${n.name}`).join(' | ');
 
     const sys = `你是《知微》K-12 精准查漏补缺导师。学生当前年级：${gInfo.label}。${sMeta.promptGuide}
 请仔细分析这道【${subject}】错题（如果有照片，请同时识别印刷原题与学生的手写错误步骤）。
 严格只输出一个 JSON 对象（不要有任何多余前后缀），字段要求如下：
 {
+  "topicId": "从该学年真实课标图谱节点中选择最匹配的一项ID（只填冒号前的ID，若都不贴切则留空字符串）：${nodeChoices || ''}",
   "topic": "具体考点名称（12字以内，如：二次函数含参区间最值 / 完形上下文转折辨析 / 历史改革影响材料提取）",
   "cleanStem": "去除学生手写字迹与红笔批改后的完整干净原题干（方便后续打印空白重做卷）",
   "rawErrorStep": "一针见血指出学生原解具体从哪一步想歪或漏了什么（若无手写步骤则指出本题最典型的失分陷阱）",
@@ -181,6 +185,8 @@ window.ZW4_AI = (function () {
   "firstHint": "给学生的第一句启发式引导提问（不要直接说出原题最终答案，引导他自己想通卡点！）",
   "variantQuestion": "针对同一薄弱点生成的 1 道同难度换数/换景同类变式题（你必须在内部先完整算一遍确保条件自洽有唯一解，题末不要附答案）",
   "variantAnswer": "上述同类变式题的标准答案与关键步骤解析（先隐藏，供学生做完后核验）",
+  "clozePrompt": "从本题提炼1句适合遮罩背诵的核心规律/公式/术语填空题（用____挖空关键易错处，供学生主动回忆自测）",
+  "clozeAnswer": "上述遮罩填空____处的标准答案",
   "vocabItems": [
     { "term": "仅当学科为语文或英语时，从本题提取1-2个盲区生词/固定搭配/文言实词，其他学科返回空数组[]", "note": "简明释义与原句搭配" }
   ]
@@ -320,6 +326,86 @@ ${sMeta.promptGuide}
     return await requestAI(apiCfg, apiMsgs, hasImage);
   }
 
+  // --- 6b. 考后全科成绩 × 错题库 × 睡眠负荷 AI 综合战略处方（贯穿考后闭环） ---
+  async function diagnoseExamStrategy(apiCfg, stu, exam, diag) {
+    const C = window.ZW4_CURRICULUM;
+    const gInfo = C.getGradeInfo(stu.gradeId);
+    const sMeta = C.getStageMeta(stu.gradeId);
+    const scoreSummary = Object.entries(exam.scores || {}).map(([sub, sc]) => {
+      const pct = Number(sc.full) > 0 ? Math.round((Number(sc.score) / Number(sc.full)) * 100) : 0;
+      return `${sub}:${sc.score}/${sc.full}(${pct}%)`;
+    }).join('，');
+    const pm = exam.postMortem || {};
+    const activeTopics = (stu.mistakes || [])
+      .filter(m => m.status !== 'mastered')
+      .slice(0, 12)
+      .map(m => `[${m.subject}]${m.topic}(${m.cause})`)
+      .join('；');
+
+    const sys = `你是《知微》K-12 家庭学业与身心统筹参谋。学生：${stu.name}（${gInfo.label}，目标：${stu.targetGoal || sMeta.stageGoal}）。
+请结合本次考试真实全科成绩、失分三盘账、当前错题库积压考点与睡眠状态，为家长和孩子开出一份具体可执行、不焦虑不空泛的【未来两周靶向改进处方】（220字以内，分3条清晰列出：①优先抓哪门偏科/哪个具体章节；②针对失分结构的考场/作业习惯动作；③作息与亲子沟通建议）。`;
+
+    const userMsg = `考试：${exam.title} (${exam.date})
+各科得分：${scoreSummary}（个人全科均分率：${diag.avgRate || '--'}%）
+失分三盘账：知识盲区 ${pm.conceptLoss || 0} 分，半会卡壳 ${pm.skillLoss || 0} 分，审题与时间分配 ${pm.carelessTimeLoss || 0} 分。
+当前待攻克错题病灶：${activeTopics || '暂无积压'}
+近期每日睡眠：约 ${diag.todayLog ? diag.todayLog.sleep : stu.sleepTarget} 小时（目标 ${stu.sleepTarget} 小时）。`;
+
+    return await requestAI(apiCfg, [
+      { role: 'system', content: sys },
+      { role: 'user', content: userMsg }
+    ], false);
+  }
+
+  // --- 6c. 全维度阶段成长曲线 AI 综合复盘总结（串联图谱点亮曲线 + 成绩走势 + 错题清零 + 睡眠体测曲线） ---
+  async function reviewStageGrowth(apiCfg, stu, diag, forRole = 'parent') {
+    const C = window.ZW4_CURRICULUM;
+    const K = window.ZW4_KMAP;
+    const gInfo = C.getGradeInfo(stu.gradeId);
+    const sMeta = C.getStageMeta(stu.gradeId);
+
+    const examTrail = [...(stu.exams || [])]
+      .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
+      .slice(-4)
+      .map(ex => {
+        const rates = Object.entries(ex.scores || {}).map(([k, v]) => `${k}${Math.round((v.score / (v.full || 100)) * 100)}%`).join('/');
+        return `${ex.date}(${ex.title}): ${rates}`;
+      }).join(' → ');
+
+    const kgTrail = (stu.subjects || []).map(sub => {
+      const grp = K ? K.getChapterGroups(stu, sub, 'current', '') : { masteredCnt: 0, totalNodes: 0, weakCnt: 0 };
+      return `${sub}:已点亮${grp.masteredCnt}/${grp.totalNodes}(薄弱${grp.weakCnt})`;
+    }).join('，');
+
+    const logs = (stu.wellnessLogs || []).slice(0, 10);
+    const avgSleep = logs.length ? (logs.reduce((s, l) => s + Number(l.sleep || 0), 0) / logs.length).toFixed(1) : stu.sleepTarget;
+    const peRecords = logs.filter(l => Number(l.peCount) > 0).map(l => `${l.date}:${l.peCount}个`).join(' → ');
+
+    const clearedCnt = (stu.mistakes || []).filter(m => m.status === 'mastered').length;
+    const pendingList = (stu.mistakes || []).filter(m => m.status === 'pending').slice(0, 8).map(m => `[${m.subject}]${m.topic}`).join('、');
+
+    const audienceTone = forRole === 'student'
+      ? '请直接对学生本人说话（温和有力、具体肯定他的点滴进步，绝不横向攀比制造焦虑，最后给2条本周每天15分钟就能做到的清晰微行动）。'
+      : '请对家长说话（客观对比前后阶段数据看是否有真实成长，直指核心短板与前置根因，给出未来两周精力分配与不唠叨的家庭支持建议）。';
+
+    const sys = `你是《知微》K-12 阶段成长首席诊断导师。学生：${stu.name}（${gInfo.label}，目标：${stu.targetGoal || sMeta.stageGoal}）。
+${audienceTone}
+请严格基于下方 4 条真实历史轨迹（不捏造未发生的数据），输出 240 字以内的【阶段成长复盘结论】：
+1. 【真实成长实证】：成绩曲线、课标图谱点亮率或体测睡眠上有哪些可见进步？
+2. 【当前最大掣肘】：哪门学科或哪个前置知识点仍在拖后腿？
+3. 【下阶段最小闭环动作】：具体到用图谱筛查哪一章、攻克哪几道变式或调整哪项作息。`;
+
+    const userMsg = `1) 历次考试走势：${examTrail || '尚无多场考试对比'}
+2) 本学年课标知识图谱点亮现状：${kgTrail}
+3) 错题清零进度：已彻底真考销项 ${clearedCnt} 道；当前待攻克：${pendingList || '无积压'}
+4) 近期身心与体测曲线：日均睡眠 ${avgSleep}h（目标 ${stu.sleepTarget}h）；体测跳绳轨迹：${peRecords || '暂未录跳绳次数'}`;
+
+    return await requestAI(apiCfg, [
+      { role: 'system', content: sys },
+      { role: 'user', content: userMsg }
+    ], false);
+  }
+
   // --- 7. 三通道保底语音引擎（供生词/古诗文易错字听写与单读） ---
   let dictTimer = null;
   let audioEl = null;
@@ -451,6 +537,8 @@ ${sMeta.promptGuide}
     chatOnMistake,
     checkVariantWork,
     chatInStudio,
+    diagnoseExamStrategy,
+    reviewStageGrowth,
     beep,
     speakOnce,
     stopVoice,

@@ -1,4 +1,4 @@
-name: Build Android APK (知微 V4.0)
+name: Build Android APK (知微 V5.0)
 
 on:
   push:
@@ -38,26 +38,25 @@ jobs:
           ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk zhiwei-v4.0.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk zhiwei-v5.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: zhiwei-v4.0-apk
-          path: zhiwei-v4.0.apk
+          name: zhiwei-v5.0-apk
+          path: zhiwei-v5.0.apk
           retention-days: 30
 
       - name: Publish Direct APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v4.0-latest
-          name: 知微 V4.0 护心查漏补缺重构正式版（安卓直装 APK）
+          tag_name: v5.0-latest
+          name: 知微 V5.0 课标知识图谱与AI阶段成长闭环正式版（安卓直装 APK）
           body: |
-            ### 知微 V4.0 正式版 · 点击下方 `zhiwei-v4.0.apk` 直接下载安装
-            - **真实孩子建档 & 双端物理隔离**：首次打开直接登记孩子真实档案（支持小学一年级至高中三年级 12 个精确年级与自由增减在学科目，支持多孩独立档案）；顶栏一键切换【学生端 4 栏】与【家长端 4 栏（4位密码保护，默认 `0000`）】。
-            - **身心健康护航底盘**：每日记录睡眠、运动与校内作业负荷；睡眠不足或作业繁重自动触发护心减量（限制当晚补漏 ≤ 1 题，优先保睡眠）。
-            - **错题四步彻底清零**：拍照/手动录错题 → AI 识图找错步 & 溯源前置概念 → 单题内嵌多轮启发追问 → 同类变式纸笔验真（支持拍草稿纸 AI 批改或离线自评）→ 第 2/7/15/30 天间隔复查与考前一句话避坑总结本 + 原生安卓语音自动报听写。
-            - **及早防偏科雷达与空白 A4 重练卷**：家长端一次批量录入全科成绩，自动对比个人均线预警偏科苗头与重复错因；支持白天代拍录题、一键勾选生成无手写痕迹 A4 空白重练卷（支持原生安卓打印/存 PDF 或导出 HTML 发微信电脑打印）。
-            - **国内三大直连 AI 引擎**：原生兼容火山方舟·豆包 `/api/v3/responses`（默认 `doubao-seed-2-1-lite-260915` 多模态直连）、阿里云百炼、硅基流动。
-          files: zhiwei-v4.0.apk
+            ### 知微 V5.0 正式版 · 点击下方 `zhiwei-v5.0.apk` 直接覆盖安装
+            - **内置 2,264 节点全学段课标知识图谱 & 9,076 道离线自适应回溯诊断题**：深度整合开源项目 `CPdotgithub/cn-math-taxonomy`（CC BY-NC 4.0，含数学 827 点、英语 724 点、物理 269 点含跨数学 `mathLinks` 联动、小学语文 402 点），并按统编/人教主干补齐初高中语文、化学、历史、道法/政治、生物、地理与小学科学，答错自动顺着 `hard` 硬先修边跨年级追查底层根因。
+            - **7 大真实数据阶段成长曲线 + AI 全环节复盘**：① 今日三环身心仪表盘；② 近阶段睡眠红线 & 体育中考跳绳体测曲线；③ 本学年课标知识点真实点亮率曲线（有精确课标分母）；④ 全科木桶均衡多边形雷达；⑤ 精力投入产出 & 选科 ROI 四象限；⑥ 历次考试走势折线图；⑦ 失分三盘账环形处方图。AI 贯穿错题挂图、苏格拉底启发、5 分钟限时纸笔变式、3 行问老师请教卡与考后/阶段综合复盘。
+            - **彻底修复夜间模式短页面底部露白 & 升级书院雅致仪表 UI**：全屏固定底衬锁死深浅背景色，定制矢量 SVG 图标，350px 窄屏 14 屏实测零溢出零折行。
+            - **国内三大直连 AI 引擎**：原生兼容火山方舟·豆包 `/api/v3/responses`、阿里云百炼、硅基流动。
+          files: zhiwei-v5.0.apk
           make_latest: true

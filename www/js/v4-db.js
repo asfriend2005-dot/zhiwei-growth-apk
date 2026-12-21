@@ -64,9 +64,10 @@ window.ZW4_DB = (function () {
 
   function createStudentRecord(params) {
     const C = window.ZW4_CURRICULUM;
+    const K = window.ZW4_KMAP;
     const gInfo = C.getGradeInfo(params.gradeId || 'g7');
     const today = todayStr(0);
-    return {
+    const baseStu = {
       id: params.id || uid('stu'),
       name: (params.name || '孩子').trim(),
       gradeId: gInfo.id,
@@ -75,17 +76,26 @@ window.ZW4_DB = (function () {
       nextExamDate: params.nextExamDate || '',
       sleepTarget: Number(params.sleepTarget || gInfo.sleep),
       sportTarget: Number(params.sportTarget || gInfo.sport),
+      peTarget: gInfo.stage === 'junior' ? 185 : (gInfo.stage === 'senior' ? 170 : 145), // 1分钟跳绳达标参考线
       isDemo: Boolean(params.isDemo),
       createdAt: today,
       wellnessLogs: [
-        { date: today, sleep: Number(params.sleepTarget || gInfo.sleep), sport: Number(params.sportTarget || gInfo.sport), hwLoad: 'normal' }
+        { date: today, sleep: Number(params.sleepTarget || gInfo.sleep), sport: Number(params.sportTarget || gInfo.sport), peCount: 0, peNote: '', hwLoad: 'normal' }
       ],
       tasks: [],
       mistakes: [],
       exams: [],
       sessions: [],
-      vocab: []
+      vocab: [],
+      clozeCards: [],
+      kgStatus: {},
+      kgHistory: [],
+      stageReports: []
     };
+    if (K && typeof K.getInitialClozeCards === 'function') {
+      baseStu.clozeCards = K.getInitialClozeCards(baseStu);
+    }
+    return baseStu;
   }
 
   // 可选的一键体验样板档案（仅在用户主动点击「载入体验样板」时生成，且可一键删除）
@@ -99,14 +109,22 @@ window.ZW4_DB = (function () {
       nextExamDate: todayStr(14),
       isDemo: true
     });
+    stu.wellnessLogs = [
+      { date: today, sleep: 9.0, sport: 55, peCount: 186, peNote: '1分钟跳绳186个(达标)', hwLoad: 'normal' },
+      { date: todayStr(-1), sleep: 8.8, sport: 45, peCount: 180, peNote: '跳绳180个', hwLoad: 'normal' },
+      { date: todayStr(-2), sleep: 8.0, sport: 35, peCount: 175, peNote: '校内作业多早睡保护', hwLoad: 'heavy' },
+      { date: todayStr(-3), sleep: 9.2, sport: 60, peCount: 178, peNote: '户外慢跑+跳绳', hwLoad: 'light' }
+    ];
     stu.tasks = [
       { id: uid('tk'), title: '完成校内数学作业并圈出卡壳题', category: '校内作业', done: false, date: today },
-      { id: uid('tk'), title: '户外跳绳 / 跑步 40 分钟', category: '运动健康', done: true, date: today }
+      { id: uid('tk'), title: '户外跳绳 185 个达标打卡', category: '运动健康', done: true, date: today }
     ];
     stu.mistakes = [
       {
         id: uid('m'),
         subject: '数学',
+        topicId: 'cnm_236',
+        nodeId: 'jm3',
         topic: '含参二次函数区间最值',
         cause: '辅助线/分类讨论没想到',
         cleanStem: '已知二次函数 y = (x - h)² - 1 在区间 [1, 4] 上的最小值为 3，求实数 h 的值。',
@@ -120,8 +138,8 @@ window.ZW4_DB = (function () {
         variantAnswer: 'm = -2（轴在区间左侧 m<0 时在 x=0 取最小）或 m = 5（轴在区间右侧 m>3 时在 x=3 取最小）。',
         variantAttempt: '',
         variantPassed: false,
-        summaryNote: '',
-        status: 'pending', // 'pending' (待攻克) | 'reviewing' (已过变式待定期复查) | 'mastered' (真考已彻底销项)
+        summaryNote: '遇含参对称轴先画轴左·轴中·轴右三段图，算完必代回验区间',
+        status: 'pending',
         reviewStage: 0,
         nextReviewDate: today,
         relapseCount: 1,
@@ -130,6 +148,8 @@ window.ZW4_DB = (function () {
       {
         id: uid('m'),
         subject: '历史',
+        topicId: 'cnhi_j01',
+        nodeId: 'jhi1',
         topic: '商鞅变法材料主观题踩分',
         cause: '脱离材料原话只死背书',
         cleanStem: '根据秦简史料“集小乡邑聚为县，置令丞”，结合所学指出该政治措施及其历史作用（4分）。',
@@ -141,36 +161,94 @@ window.ZW4_DB = (function () {
         variantAnswer: '措施：废除井田制，允许土地自由买卖（确立封建土地私有制）；作用：调动生产积极性，促进封建经济发展。',
         variantAttempt: '',
         variantPassed: false,
-        summaryNote: '',
+        summaryNote: '看材料圈动词→翻译成课本制度专有名词→分政治/经济答作用',
         status: 'pending',
         reviewStage: 0,
         nextReviewDate: today,
         relapseCount: 0,
         createdAt: todayStr(-1)
+      },
+      {
+        id: uid('m'),
+        subject: '数学',
+        topicId: 'cnm_221',
+        nodeId: 'jm2',
+        topic: '一元二次方程配方法常数项补偿',
+        cause: '概念/公式理解偏差',
+        cleanStem: '用配方法解方程 2x² - 8x + 3 = 0 时，配方化为 (x - h)² = k 的正确结果是？',
+        rawErrorStep: '提取二次项系数 2 后，括号内加 4，括号外漏乘系数 2 导致常数项配错。',
+        prereqConcept: '等式两边同除二次项系数再配方',
+        photo: '',
+        chatHistory: [],
+        variantQuestion: '将 3x² - 12x + 5 = 0 化为 (x - h)² = k 形式。',
+        variantAnswer: '(x - 2)² = 7/3',
+        variantAttempt: '(x - 2)² = 7/3',
+        variantPassed: true,
+        summaryNote: '二次项系数不为1时，第一步先两边同除以a再配方最稳！',
+        status: 'mastered',
+        reviewStage: 4,
+        nextReviewDate: '',
+        relapseCount: 0,
+        createdAt: todayStr(-18)
       }
     ];
     stu.exams = [
       {
         id: uid('ex'),
-        title: '最近一次阶段单元测（示例）',
-        date: todayStr(-10),
+        title: '11月期中阶段考（示例）',
+        date: todayStr(-7),
         scores: {
-          '语文': { score: 85, full: 100 },
-          '数学': { score: 91, full: 100 },
-          '英语': { score: 94, full: 100 },
-          '物理': { score: 88, full: 100 },
+          '语文': { score: 103, full: 120 },
+          '数学': { score: 110, full: 120 },
+          '英语': { score: 113, full: 120 },
+          '物理': { score: 89, full: 100 },
           '历史': { score: 75, full: 100 },
           '道法': { score: 86, full: 100 },
-          '生物': { score: 90, full: 100 },
-          '地理': { score: 87, full: 100 }
+          '生物': { score: 91, full: 100 },
+          '地理': { score: 88, full: 100 }
         },
-        postMortem: { conceptLoss: 5, skillLoss: 6, carelessTimeLoss: 4 },
-        note: '历史后面材料大题扣分较多，需针对性练提取材料踩分'
+        postMortem: { conceptLoss: 5, skillLoss: 7, carelessTimeLoss: 6 },
+        note: '历史后面材料大题扣分较多，需针对性练提取材料踩分',
+        aiPrescription: ''
+      },
+      {
+        id: uid('ex'),
+        title: '10月第一次月考（示例）',
+        date: todayStr(-36),
+        scores: {
+          '语文': { score: 100, full: 120 },
+          '数学': { score: 105, full: 120 },
+          '英语': { score: 111, full: 120 },
+          '物理': { score: 85, full: 100 },
+          '历史': { score: 70, full: 100 },
+          '道法': { score: 84, full: 100 },
+          '生物': { score: 88, full: 100 },
+          '地理': { score: 86, full: 100 }
+        },
+        postMortem: { conceptLoss: 8, skillLoss: 8, carelessTimeLoss: 7 },
+        note: '初一首次月考基线，数学配方法已通过错题本修复涨了5分',
+        aiPrescription: ''
       }
     ];
     stu.vocab = [
       { id: uid('vc'), subject: '英语', term: 'accommodate', note: '完形盲区词：容纳；为…提供住宿', createdAt: today },
       { id: uid('vc'), subject: '语文', term: '乃不知有汉', note: '文言实词：“乃”译为“竟然”，非“于是”', createdAt: today }
+    ];
+    stu.kgStatus = {
+      cnm_001: { s: 'mastered', src: 'direct', updatedAt: todayStr(-30) },
+      cnm_002: { s: 'mastered', src: 'direct', updatedAt: todayStr(-30) },
+      cnm_003: { s: 'mastered', src: 'direct', updatedAt: todayStr(-20) },
+      cnm_004: { s: 'mastered', src: 'direct', updatedAt: todayStr(-20) },
+      cnm_005: { s: 'mastered', src: 'direct', updatedAt: todayStr(-10) },
+      cnm_006: { s: 'mastered', src: 'direct', updatedAt: todayStr(-5) },
+      cnm_221: { s: 'mastered', src: 'exam', updatedAt: todayStr(-7) },
+      cnm_236: { s: 'weak', src: 'mistake', updatedAt: todayStr(-2) },
+      cnhi_j01: { s: 'weak', src: 'mistake', updatedAt: todayStr(-1) }
+    };
+    stu.kgHistory = [
+      { date: todayStr(-30), subject: '数学', mastered: 16, shaky: 2, weak: 3, total: 119, pct: 13 },
+      { date: todayStr(-15), subject: '数学', mastered: 34, shaky: 3, weak: 2, total: 119, pct: 29 },
+      { date: today, subject: '数学', mastered: 48, shaky: 2, weak: 1, total: 119, pct: 40 }
     ];
     return stu;
   }

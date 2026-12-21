@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>知微 · 护心查漏补缺与升学成长</title>
+  <title>知微 V5.0 · 2264节点课标知识图谱与AI全链路护心成长系统</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -14,11 +14,11 @@
         <span class="brand-logo">微</span>
         <button id="btn-child-switcher" type="button" class="child-switch-btn">
           <span id="lbl-active-child" class="child-switch-label">登记档案</span>
-          <span>▾</span>
+          <span style="opacity:0.65;font-size:11px;">▾</span>
         </button>
       </div>
       <div class="topbar-right">
-        <button id="btn-role-toggle" type="button" class="role-pill">家长端 🔒</button>
+        <button id="btn-role-toggle" type="button" class="role-pill">家长端</button>
         <button id="btn-theme-toggle" type="button" class="icon-btn" aria-label="切换主题">夜间</button>
       </div>
     </div>
@@ -27,10 +27,10 @@
   <!-- 核心视图容器 -->
   <main id="app-main" class="app-main"></main>
 
-  <!-- 底部四栏导航（学生端4栏 / 家长端4栏随角色自动切换） -->
+  <!-- 底部四栏定制矢量导航 -->
   <nav id="app-bottom-nav" class="bottom-nav"></nav>
 
-  <!-- 通用底部抽屉弹窗（零原生 alert/prompt 依赖） -->
+  <!-- 通用底部抽屉弹窗 -->
   <div id="modal-mask" class="modal-mask" role="dialog" aria-modal="true">
     <div id="modal-sheet" class="modal-sheet"></div>
   </div>
@@ -38,10 +38,14 @@
   <!-- 顶部轻提示 -->
   <div id="toast-box" class="toast-box"></div>
 
-  <!-- 核心数据与引擎脚本 -->
+  <!-- 核心数据、2264点离线知识图谱、DiagEngine回溯引擎、SVG阶段图表与主控制器 -->
+  <script src="./js/diag-engine.js"></script>
+  <script src="./js/kg-data-bundle.js"></script>
   <script src="./js/v4-curriculum.js"></script>
+  <script src="./js/v4-knowledge-map.js"></script>
   <script src="./js/v4-db.js"></script>
   <script src="./js/v4-ai-tts.js"></script>
+  <script src="./js/v4-charts.js"></script>
   <script src="./js/v4-app.js"></script>
 </body>
 </html>
